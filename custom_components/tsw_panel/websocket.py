@@ -1,4 +1,4 @@
-"""TSW Panel - WebSocket-API.  v0.1.0 2026-11-30
+"""TSW Panel - WebSocket-API.  v0.2.1 2026-11-30
 
 Panel -> HA:  tsw_panel/register, tsw_panel/subscribe, tsw_panel/report, tsw_panel/key
 Editor -> HA: tsw_panel/list, tsw_panel/get_config, tsw_panel/save_config,
@@ -156,11 +156,11 @@ def ws_get_config(hass, connection, msg):
 def ws_save_config(hass, connection, msg):
     if (mgr := _mgr(hass, connection, msg)) is None:
         return
-    rev, errors = mgr.save_config(msg["panel_id"], msg["config"])
+    rev, errors, delivered = mgr.save_config(msg["panel_id"], msg["config"])
     if errors:
         connection.send_error(msg["id"], "invalid_config", "; ".join(errors[:10]))
         return
-    connection.send_result(msg["id"], {"rev": rev})
+    connection.send_result(msg["id"], {"rev": rev, "delivered": delivered})
 
 
 @websocket_api.websocket_command({

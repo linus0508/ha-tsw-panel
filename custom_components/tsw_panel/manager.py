@@ -1,4 +1,4 @@
-"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.1.0 2026-11-30"""
+"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.2.1 2026-11-30"""
 from __future__ import annotations
 
 import copy
@@ -38,6 +38,7 @@ class PanelManager:
         self.panels: dict[str, dict] = {}            # pid -> {"config", "meta"}
         self.state: dict[str, dict] = {}             # pid -> letzter Report + online
         self._subs: dict[str, set[Callable[[dict], None]]] = {}
+        self._dev: dict[str, str] = {}               # pid -> device_id (aus async_get_or_create)
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
@@ -53,7 +54,7 @@ class PanelManager:
     def _device(self, pid: str, meta: dict) -> dr.DeviceEntry:
         mac = mac_of(pid)
         prof = meta.get("profile") or {}
-        return dr.async_get(self.hass).async_get_or_create(
+        dev = dr.async_get(self.hass).async_get_or_create(
             config_entry_id=self.entry.entry_id,
             identifiers={(DOMAIN, pid)},
             connections={(dr.CONNECTION_NETWORK_MAC, mac)} if mac else set(),
@@ -62,10 +63,11 @@ class PanelManager:
             name=meta.get("name") or f"TSW-Panel {pid}",
             sw_version=meta.get("fw"),
         )
+        self._dev[pid] = dev.id
+        return dev
 
     def device_id(self, pid: str) -> str | None:
-        dev = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, pid)})
-        return dev.id if dev else None
+        return self._dev.get(pid)
 
     def pid_of_device(self, device_id: str) -> str | None:
         dev = dr.async_get(self.hass).async_get(device_id)
@@ -121,30 +123,36 @@ class PanelManager:
         st = self.state.setdefault(pid, {})
         st.update({k: v for k, v in data.items() if k != "panel_id"})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE, pid)
+        # Selbstheilung: Panel meldet veraltetes Layout -> aktuelles erneut schicken
+        p = self.panels.get(pid)
+        if p and "rev" in data and data["rev"] != p["config"].get("rev"):
+            _LOGGER.info("Panel %s meldet rev %s, aktuell %s - sende Layout erneut",
+                         pid, data["rev"], p["config"].get("rev"))
+            self.push(pid, {"event": "config", "config": p["config"]})
 
     # ---- Editor -> HA ------------------------------------------------------
     @callback
-    def save_config(self, pid: str, cfg: dict) -> tuple[int | None, list[str]]:
+    def save_config(self, pid: str, cfg: dict) -> tuple[int | None, list[str], int]:
         """Prueft und speichert; erhoeht rev; schiebt die Konfig an das Panel."""
         if pid not in self.panels:
-            return None, [f"Panel {pid} unbekannt"]
+            return None, [f"Panel {pid} unbekannt"], 0
         cfg = copy.deepcopy(cfg)
         cfg.setdefault("panel", {})["id"] = pid
         cfg.setdefault("grid", self.panels[pid]["config"].get("grid"))
         errors = validate(cfg)
         if errors:
-            return None, errors
+            return None, errors, 0
         cfg["rev"] = int(self.panels[pid]["config"].get("rev", 0)) + 1
         self.panels[pid]["config"] = cfg
         name = cfg["panel"].get("name")
         if name:
             self.panels[pid]["meta"]["name"] = name
-            dev = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, pid)})
-            if dev:
-                dr.async_get(self.hass).async_update_device(dev.id, name=name)
+            if pid in self._dev:
+                dr.async_get(self.hass).async_update_device(self._dev[pid], name=name)
         self._save()
-        self.push(pid, {"event": "config", "config": cfg})
-        return cfg["rev"], []
+        n = self.push(pid, {"event": "config", "config": cfg})
+        _LOGGER.info("Layout %s rev %s gespeichert, an %d Verbindung(en) gesendet", pid, cfg["rev"], n)
+        return cfg["rev"], [], n
 
     @callback
     def push(self, pid: str, msg: dict) -> int:

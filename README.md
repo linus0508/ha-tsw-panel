@@ -5,7 +5,7 @@ zuerst für umgebaute Crestron TSW-750/752. Die Panels sprechen direkt per
 Home-Assistant-WebSocket-API; Layouts werden pro Panel in Home Assistant
 gepflegt und live auf das Panel übertragen.
 
-> **Status: 0.2.0** – Panels melden sich an, bekommen ihr Layout live, schicken
+> **Status: 0.3.0** – Panels melden sich an, bekommen ihr Layout live, schicken
 > Tastendrücke. Layout-Editor in der Seitenleiste „Wandpanels“ (nur Admin).
 
 ## Installation (HACS)
@@ -22,10 +22,13 @@ gepflegt und live auf das Panel übertragen.
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor
-Seitenleiste → **Wandpanels** (nur Administratoren). Panel oben auswählen, dann:
-- leeres Feld antippen = neue Kachel, Kachel ziehen = verschieben, rechte untere Ecke ziehen = Größe
-- rechts: Kachel (Typ, Entity, Beschriftung, Icon, Tippen/Halten), Seite, Tasten, Anzeige
-- **Speichern** prüft das Layout und schickt es sofort an das Panel
+Seitenleiste → **Wandpanels** (nur Administratoren). Panel oben auswählen (Punkt = verbunden), dann:
+- freies Feld antippen → Kacheltyp wählen; Kachel ziehen = verschieben; Punkt unten rechts ziehen = Größe
+  (kein Überlappen möglich, roter Rahmen = kein Platz); Entf = Kachel löschen
+- rechts: **Kachel** (Typ, Entity, Beschriftung, Icon, Tippen/Halten), **Seite**, **Tasten**, **Panel** (Name, Farbschema,
+  Helligkeit, Bildschirmschoner)
+- **Speichern** prüft das Layout und schickt es sofort an das Panel; ist das Panel offline, übernimmt es das Layout beim
+  nächsten Verbinden
 
 ## WebSocket-API
 | Befehl | Wer | Zweck |

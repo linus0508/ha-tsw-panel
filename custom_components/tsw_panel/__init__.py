@@ -1,5 +1,6 @@
 """TSW Panel - Wandpanels (Crestron TSW-750/752 u. a.) mit eigener Firmware.
 
+v0.3.0 2026-11-30 - Editor neu (HA-Formulare), Rueckmeldung Zustellung, Selbstheilung rev, Geraete-ID ohne veraltete API.
 v0.2.0 2026-11-30 - Layout-Editor als Seitenleisten-Eintrag "Wandpanels" (nur Admin).
 v0.1.0 2026-11-30 - Speicher der Layouts je Panel, WebSocket-API fuer Panels und
 Editor, jedes Panel als Geraet, Soft-Key-Event `tsw_panel_key` + Geraetetrigger.

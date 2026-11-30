@@ -1,33 +1,40 @@
-// TSW Panel – Layout-Editor (HA-Seitenleiste)  v0.2.0  2026-11-30
-// Reines JavaScript (kein Build-Schritt). Spricht ueber hass.callWS mit der Integration:
-// tsw_panel/list, get_config, save_config. Vorschau im Design "HA Wandpanel" (dunkel/hell).
+// TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.3.0  2026-11-30
+// Reines JavaScript ohne Build-Schritt. Nutzt HA-eigene Elemente (ha-form, Entity-/Icon-Auswahl,
+// ha-icon) fuer natives Aussehen; fehlen sie, greift ein einfacher Rueckfall.
+// Spricht ueber hass.callWS mit der Integration: tsw_panel/list, get_config, save_config.
 
 const TYPES = [
-  ["status", "Statusleiste"], ["heading", "Überschrift"], ["light", "Licht"], ["switch", "Schalter"],
-  ["cover", "Rollo"], ["climate", "Klima"], ["sensor", "Sensor"], ["binary_sensor", "Kontakt/Melder"],
-  ["button", "Szene/Skript/Taste"], ["page_link", "Seitenlink"], ["weather", "Wetter"],
-  ["calendar", "Kalender"], ["alarm", "Alarmanlage"], ["media", "Medien"], ["alerts", "Hinweise"],
-  ["lock", "Schloss"], ["select", "Auswahl"], ["slider", "Schieber"], ["timer", "Timer"], ["group", "Gruppe"],
+  ["light", "Licht", "mdi:lightbulb"], ["switch", "Schalter", "mdi:toggle-switch"],
+  ["cover", "Rollo", "mdi:window-shutter"], ["climate", "Klima", "mdi:thermostat"],
+  ["sensor", "Sensor", "mdi:eye"], ["binary_sensor", "Kontakt / Melder", "mdi:door-open"],
+  ["button", "Szene / Skript", "mdi:palette"], ["media", "Medien", "mdi:speaker"],
+  ["weather", "Wetter", "mdi:weather-partly-cloudy"], ["calendar", "Kalender", "mdi:calendar"],
+  ["lock", "Schloss", "mdi:lock"], ["alarm", "Alarmanlage", "mdi:shield-home"],
+  ["alerts", "Hinweise", "mdi:bell-alert"], ["select", "Auswahl", "mdi:format-list-bulleted"],
+  ["slider", "Schieber", "mdi:tune-variant"], ["timer", "Timer", "mdi:timer-outline"],
+  ["group", "Gruppe", "mdi:lightbulb-group"], ["page_link", "Seitenlink", "mdi:arrow-right-circle-outline"],
+  ["heading", "Überschrift", "mdi:format-header-1"], ["status", "Statusleiste", "mdi:clock-outline"],
 ];
-const TYPE_NAME = Object.fromEntries(TYPES);
+const TYPE = Object.fromEntries(TYPES.map(([k, n, i]) => [k, { name: n, icon: i }]));
 const DOMAINS = {
   light: ["light"], switch: ["switch", "input_boolean", "fan", "light"], cover: ["cover"],
   climate: ["climate"], sensor: ["sensor"], binary_sensor: ["binary_sensor"],
   button: ["scene", "script", "button", "input_button"], weather: ["weather"], calendar: ["calendar"],
   alarm: ["alarm_control_panel"], media: ["media_player"], lock: ["lock"],
   select: ["input_select", "select"], slider: ["input_number", "number"], timer: ["timer"],
-  group: ["group", "light", "switch"], alerts: null,
+  group: ["group", "light", "switch"],
 };
 const MIN_SIZE = { weather: [2, 1], calendar: [2, 1], media: [2, 1], alerts: [2, 1], select: [2, 1],
   slider: [4, 1], group: [2, 1], heading: [2, 1] };
 const NO_ENTITY = ["status", "heading", "page_link", "alerts"];
 const ACTIONS = [
-  ["none", "Nichts"], ["screen_toggle", "Bildschirm an/aus"], ["screen_off", "Bildschirm aus"],
-  ["home", "Startseite"], ["page", "Seite …"], ["page_prev", "Vorherige Seite"],
-  ["page_next", "Nächste Seite"], ["info", "Infoseite"], ["service", "Aktion (Dienst) …"],
+  ["", "Standard"], ["none", "Nichts"], ["screen_toggle", "Bildschirm an/aus"], ["screen_off", "Bildschirm aus"],
+  ["home", "Startseite"], ["page", "Seite öffnen"], ["page_prev", "Vorherige Seite"],
+  ["page_next", "Nächste Seite"], ["info", "Infoseite"], ["service", "Aktion ausführen"],
   ["reload", "Panel neu laden"],
 ];
-const KEYS = [["power", "Power"], ["home", "Home"], ["light", "Licht"], ["up", "Pfeil hoch"], ["down", "Pfeil runter"]];
+const KEYS = [["power", "Power", "mdi:power"], ["home", "Home", "mdi:home"], ["light", "Licht", "mdi:lightbulb-outline"],
+  ["up", "Pfeil hoch", "mdi:arrow-up"], ["down", "Pfeil runter", "mdi:arrow-down"]];
 const KEY_DEFAULTS = {
   power: { tap: { action: "screen_toggle" }, hold: { action: "none" } },
   home: { tap: { action: "home" }, hold: { action: "info" } },
@@ -36,51 +43,84 @@ const KEY_DEFAULTS = {
   down: { tap: { action: "page_next" }, hold: { action: "none" } },
 };
 const THEME = {
-  dark: { bg: "#0D1014", tile: "#1A1F26", text: "#ECEEF1", sub: "#9AA4B1", track: "#2E3640", on: "#F5B83D", onText: "#1C1405", accent: "#5AA9F0", alarm: "#D93D42" },
-  light: { bg: "#E3E7EC", tile: "#FFFFFF", text: "#15181D", sub: "#56606C", track: "#D5DAE0", on: "#F2AE1C", onText: "#1C1405", accent: "#1F6FBF", alarm: "#C8323A" },
+  dark: { bg: "#0D1014", tile: "#1A1F26", text: "#ECEEF1", sub: "#9AA4B1", on: "#F5B83D", onText: "#1C1405", accent: "#5AA9F0", dis: "#13171C" },
+  light: { bg: "#E3E7EC", tile: "#FFFFFF", text: "#15181D", sub: "#56606C", on: "#F2AE1C", onText: "#1C1405", accent: "#1F6FBF", dis: "#EEF0F3" },
+};
+const LABELS = {
+  type: "Kacheltyp", entity: "Entity", entities: "Entities (nur aktive werden gezeigt)", page: "Zielseite",
+  title_mode: "Titel", title_text: "Eigener Titel", label: "Beschriftung (leer = Name aus HA)",
+  icon: "Icon (leer = Icon aus HA)",
+  action: "Aktion", service: "Dienst, z. B. light.toggle", entity_id: "Ziel-Entity", data: "Daten (optional)",
+  ptitle: "Seitenname", start: "Startseite (Home-Taste)",
+  name: "Name des Panels", theme: "Farbschema", brightness: "Helligkeit", dim_brightness: "Helligkeit gedimmt",
+  dim_after_s: "Dimmen nach (s, 0 = nie)", off_after_s: "Ausschalten nach (s, 0 = nie)",
+  show_date: "Datum anzeigen", slot1: "Wert 1", slot1_icon: "Icon Wert 1",
+  slot1_suffix: "Zusatz Wert 1 (z. B. außen)", slot2: "Wert 2", slot2_icon: "Icon Wert 2",
+  slot2_suffix: "Zusatz Wert 2", alerts: "Meldungen (erscheinen nur, wenn aktiv)",
 };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const slug = (s) => (s || "seite").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24) || "seite";
+const sel = (options) => ({ select: { mode: "dropdown", options: options.map(([value, label]) => ({ value, label })) } });
+
+let haLoaded = null;
+// HA laedt ha-form / Entity-Auswahl erst bei Bedarf: ueber die Karten-Editoren nachladen.
+function loadHaElements() {
+  if (haLoaded) return haLoaded;
+  haLoaded = (async () => {
+    if (customElements.get("ha-form") && customElements.get("ha-selector")) return true;
+    try {
+      if (!window.loadCardHelpers) return false;
+      const helpers = await window.loadCardHelpers();
+      for (const type of ["tile", "entities", "button"]) {
+        const card = await helpers?.createCardElement({ type, entity: "sun.sun", entities: [] });
+        await card?.constructor?.getConfigElement?.();
+      }
+      await Promise.race([customElements.whenDefined("ha-form"), new Promise((r) => setTimeout(r, 3000))]);
+    } catch (e) { /* Rueckfall-Formular */ }
+    return !!customElements.get("ha-form");
+  })();
+  return haLoaded;
+}
 
 class TswPanelEditor extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._panels = [];
-    this._pid = null;
-    this._cfg = null;
-    this._saved = null;
-    this._page = 0;
-    this._sel = null;          // Kachel-ID
-    this._tab = "tile";
-    this._msg = "";
-    this._err = [];
-    this._drag = null;
+    this._panels = []; this._pid = null; this._cfg = null; this._saved = null;
+    this._page = 0; this._sel = null; this._tab = "tile"; this._native = false;
   }
 
   set hass(h) {
     const first = !this._hass;
     this._hass = h;
-    if (first) this._load();
-    else if (this._cfg) this._renderPreview();   // Zustaende live in der Vorschau
+    if (this._menu) this._menu.hass = h;
+    this.shadowRoot.querySelectorAll("ha-form").forEach((f) => (f.hass = h));
+    if (first) this._init();
+    else if (this._cfg && !this._drag) this._renderPreview();
   }
-  set narrow(n) { this._narrow = n; }
+  set narrow(n) { this._narrow = n; if (this._menu) this._menu.narrow = n; this.toggleAttribute("narrow", !!n); }
   set panel(p) { this._panelInfo = p; }
 
+  async _init() {
+    this._native = await loadHaElements();
+    this._buildShell();
+    await this._loadList();
+  }
+
   // ---------- Daten ----------
-  async _load() {
+  async _loadList() {
     try {
       this._panels = await this._hass.callWS({ type: "tsw_panel/list" });
     } catch (e) {
       this._panels = [];
-      this._msg = "Integration nicht erreichbar: " + (e.message || e.code || e);
+      this._showToast("Integration nicht erreichbar: " + (e.message || e.code || e), true);
     }
     if (!this._pid && this._panels.length) this._pid = this._panels[0].panel_id;
     if (this._pid) await this._loadCfg();
-    this._render();
+    this._renderAll();
   }
 
   async _loadCfg() {
@@ -89,75 +129,61 @@ class TswPanelEditor extends HTMLElement {
     this._saved = JSON.stringify(cfg);
     this._page = Math.max(0, this._cfg.pages.findIndex((p) => p.id === this._cfg.start_page));
     this._sel = null;
-    this._err = [];
   }
 
-  get _dirty() { return this._cfg && JSON.stringify(this._cfg) !== this._saved; }
+  get _dirty() { return !!this._cfg && JSON.stringify(this._cfg) !== this._saved; }
   get _grid() { return this._cfg?.grid || { cols: 8, rows: 6 }; }
   get _pg() { return this._cfg?.pages[this._page]; }
   get _tile() { return this._pg?.tiles.find((t) => t.id === this._sel); }
+  _w(t) { return t.w === "full" ? this._grid.cols : t.w; }
+
+  _changed(form = false) {
+    this._renderPreview();
+    this._renderBar();
+    if (form) this._renderSide();
+  }
 
   async _save() {
-    this._err = this._validate();
-    if (this._err.length) { this._msg = ""; this._render(); return; }
+    const err = this._validate();
+    if (err.length) { this._showToast("Nicht gespeichert: " + err.slice(0, 3).join(" · "), true); return; }
     try {
       const r = await this._hass.callWS({ type: "tsw_panel/save_config", panel_id: this._pid, config: this._cfg });
       this._cfg.rev = r.rev;
       this._saved = JSON.stringify(this._cfg);
-      this._msg = `Gespeichert (rev ${r.rev}) – Panel lädt das Layout sofort.`;
+      this._showToast(r.delivered === 0
+        ? "Gespeichert – Panel ist gerade nicht verbunden und übernimmt das Layout beim nächsten Verbinden."
+        : "Gespeichert und an das Panel gesendet.", r.delivered === 0);
+      this._loadListQuiet();
     } catch (e) {
-      this._err = String(e.message || e).split("; ");
-      this._msg = "";
+      this._showToast("Nicht gespeichert: " + (e.message || e), true);
     }
-    this._render();
+    this._renderBar();
   }
 
-  async _copyFrom(pid) {
-    if (!pid || pid === this._pid) return;
-    if (!confirm("Layout dieses Panels durch eine Kopie ersetzen? (Erst mit „Speichern“ wirksam)")) return;
-    const other = await this._hass.callWS({ type: "tsw_panel/get_config", panel_id: pid });
-    const keep = this._cfg.panel;
-    this._cfg = clone(other);
-    this._cfg.panel = keep;
-    this._page = 0; this._sel = null;
-    this._msg = "Layout kopiert – noch nicht gespeichert.";
-    this._render();
+  async _loadListQuiet() {
+    try { this._panels = await this._hass.callWS({ type: "tsw_panel/list" }); this._renderBar(); } catch (e) { /* egal */ }
   }
 
-  // ---------- Pruefung (wie Integration, fuer sofortige Rueckmeldung) ----------
   _validate() {
     const err = [];
     const { cols, rows } = this._grid;
     const ids = new Set(this._cfg.pages.map((p) => p.id));
-    if (!ids.has(this._cfg.start_page)) err.push("Startseite fehlt");
-    for (const p of this._cfg.pages) {
-      const used = {};
-      for (const t of p.tiles) {
-        const w = t.w === "full" ? cols : t.w;
-        const where = `„${p.title}“, ${TYPE_NAME[t.type] || t.type}`;
-        if (t.x < 0 || t.y < 0 || t.x + w > cols || t.y + t.h > rows) err.push(`${where}: außerhalb des Rasters`);
-        const [mw, mh] = MIN_SIZE[t.type] || [1, 1];
-        if (w < mw || t.h < mh) err.push(`${where}: mindestens ${mw}×${mh}`);
-        if (!NO_ENTITY.includes(t.type) && !t.entity) err.push(`${where}: Entity fehlt`);
-        if (t.type === "page_link" && !ids.has(t.page)) err.push(`${where}: Zielseite fehlt`);
-        for (let x = t.x; x < t.x + w; x++) for (let y = t.y; y < t.y + t.h; y++) {
-          const k = x + "," + y;
-          if (used[k]) { err.push(`${where}: überlappt`); x = 99; break; }
-          used[k] = t.id;
-        }
-      }
+    for (const p of this._cfg.pages) for (const t of p.tiles) {
+      const w = this._w(t), where = `„${p.title}“: ${TYPE[t.type]?.name || t.type}`;
+      if (t.x < 0 || t.y < 0 || t.x + w > cols || t.y + t.h > rows) err.push(`${where} liegt außerhalb`);
+      if (!NO_ENTITY.includes(t.type) && !t.entity) err.push(`${where} ohne Entity`);
+      if (t.type === "page_link" && !ids.has(t.page)) err.push(`${where} ohne Zielseite`);
+      if (p.tiles.some((o) => o.id !== t.id && t.x < o.x + this._w(o) && o.x < t.x + w && t.y < o.y + o.h && o.y < t.y + t.h))
+        err.push(`${where} überlappt`);
     }
-    return err;
+    return [...new Set(err)];
   }
 
-  _overlaps(tile) {
-    const { cols } = this._grid;
-    const w = tile.w === "full" ? cols : tile.w;
-    return this._pg.tiles.some((o) => {
-      if (o.id === tile.id) return false;
-      const ow = o.w === "full" ? cols : o.w;
-      return tile.x < o.x + ow && o.x < tile.x + w && tile.y < o.y + o.h && o.y < tile.y + tile.h;
-    });
+  _free(x, y, w, h, ignore) {
+    const { cols, rows } = this._grid;
+    if (x < 0 || y < 0 || x + w > cols || y + h > rows) return false;
+    return !this._pg.tiles.some((o) => o.id !== ignore &&
+      x < o.x + this._w(o) && o.x < x + w && y < o.y + o.h && o.y < y + h);
   }
 
   _newId() {
@@ -167,200 +193,156 @@ class TswPanelEditor extends HTMLElement {
     return "t" + n;
   }
 
-  // ---------- Darstellung ----------
-  _render() {
+  // ---------- Grundgeruest (einmal) ----------
+  _buildShell() {
     const r = this.shadowRoot;
     r.innerHTML = `<style>${CSS}</style>
-      <div class="top">
-        <h1>Wandpanels</h1>
-        <select id="panelsel">${this._panels.map((p) =>
-          `<option value="${esc(p.panel_id)}" ${p.panel_id === this._pid ? "selected" : ""}>${p.online ? "● " : "○ "}${esc(p.name || p.panel_id)}</option>`).join("")}</select>
+      <div class="toolbar">
+        <span id="menuslot"></span>
+        <div class="title">Wandpanels</div>
+        <div id="panelpick"></div>
         <span class="grow"></span>
-        ${this._panels.length > 1 ? `<select id="copysel"><option value="">Layout kopieren von …</option>${this._panels
-          .filter((p) => p.panel_id !== this._pid).map((p) => `<option value="${esc(p.panel_id)}">${esc(p.name || p.panel_id)}</option>`).join("")}</select>` : ""}
-        <button id="reset" ${this._dirty ? "" : "disabled"}>Verwerfen</button>
-        <button id="save" class="primary" ${this._dirty ? "" : "disabled"}>Speichern</button>
+        <div id="barbtns"></div>
       </div>
-      ${this._msg ? `<div class="msg">${esc(this._msg)}</div>` : ""}
-      ${this._err.length ? `<div class="err"><b>Nicht gespeichert:</b><ul>${this._err.slice(0, 10).map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
-      ${!this._cfg ? `<div class="empty">${this._panels.length ? "Lade …" : "Noch kein Panel angemeldet. Panel mit HA-Adresse und Token starten – es erscheint dann hier."}</div>` : `
-      <div class="main">
-        <div class="left">
-          <div class="pages">${this._cfg.pages.map((p, i) =>
-            `<button class="ptab ${i === this._page ? "act" : ""}" data-page="${i}">${p.id === this._cfg.start_page ? "⌂ " : ""}${esc(p.title)}</button>`).join("")}
-            <button class="ptab add" id="addpage">+ Seite</button></div>
-          <div class="previewwrap"><div class="preview" id="preview"></div></div>
-          <div class="hint">Leeres Feld antippen = neue Kachel · Kachel ziehen = verschieben · Ecke ziehen = Größe</div>
-        </div>
-        <div class="right">
-          <div class="tabs">${[["tile", "Kachel"], ["page", "Seite"], ["keys", "Tasten"], ["display", "Anzeige"]].map(([k, n]) =>
-            `<button class="tab ${this._tab === k ? "act" : ""}" data-tab="${k}">${n}</button>`).join("")}</div>
-          <div class="form" id="form">${this._form()}</div>
-        </div>
-      </div>`}`;
-    this._wire();
-    if (this._cfg) this._renderPreview();
+      <div class="content" id="content"></div>
+      <div id="dialog"></div>
+      <div id="toast" class="toast" hidden></div>`;
+    if (customElements.get("ha-menu-button")) {
+      this._menu = document.createElement("ha-menu-button");
+      this._menu.hass = this._hass; this._menu.narrow = this._narrow;
+      r.getElementById("menuslot").appendChild(this._menu);
+    }
+    this.tabIndex = 0;
+    this.addEventListener("keydown", (e) => {
+      const typing = e.composedPath().some((n) => ["INPUT", "TEXTAREA", "SELECT"].includes(n.tagName) || n.tagName?.startsWith?.("HA-"));
+      if ((e.key === "Delete" || e.key === "Backspace") && this._sel && !typing) this._deleteTile();
+    });
   }
 
-  _stateOf(eid) { return this._hass?.states?.[eid]; }
+  _renderAll() {
+    this._renderBar();
+    const c = this.shadowRoot.getElementById("content");
+    if (!this._cfg) {
+      c.innerHTML = `<div class="card empty"><ha-icon icon="mdi:tablet-dashboard"></ha-icon>
+        <h2>Noch kein Panel angemeldet</h2>
+        <p>Sobald ein Panel mit HA-Adresse und Token startet, erscheint es hier automatisch.</p></div>`;
+      return;
+    }
+    c.innerHTML = `
+      <div class="col main">
+        <div class="card">
+          <div class="tabs" id="pagetabs"></div>
+          <div class="preview" id="preview"></div>
+          <div class="hint"><ha-icon icon="mdi:gesture-tap"></ha-icon> Freies Feld antippen: Kachel hinzufügen · Kachel ziehen: verschieben · Punkt unten rechts ziehen: Größe</div>
+        </div>
+      </div>
+      <div class="col side">
+        <div class="card">
+          <div class="tabs" id="sidetabs"></div>
+          <div id="side"></div>
+        </div>
+      </div>`;
+    const pv = this.shadowRoot.getElementById("preview");
+    pv.addEventListener("pointerdown", (e) => this._down(e));
+    pv.addEventListener("pointermove", (e) => this._move(e));
+    pv.addEventListener("pointerup", (e) => this._up(e));
+    pv.addEventListener("pointercancel", () => { this._drag = null; this._renderPreview(); });
+    this._renderTabs();
+    this._renderPreview();
+    this._renderSide();
+  }
+
+  _renderBar() {
+    const r = this.shadowRoot;
+    const pick = r.getElementById("panelpick"), btns = r.getElementById("barbtns");
+    if (!pick) return;
+    const cur = this._panels.find((p) => p.panel_id === this._pid);
+    pick.innerHTML = this._panels.length ? `<button class="pickbtn" id="pickbtn">
+        <span class="dot ${cur?.online ? "on" : ""}"></span>${esc(cur?.name || this._pid || "")}
+        <ha-icon icon="mdi:menu-down"></ha-icon></button>` : "";
+    btns.innerHTML = this._cfg ? `
+      ${this._dirty ? `<span class="unsaved">Nicht gespeichert</span>` : ""}
+      <button class="tbtn" id="undo" ${this._dirty ? "" : "disabled"} title="Änderungen verwerfen"><ha-icon icon="mdi:undo"></ha-icon></button>
+      <button class="tbtn save" id="save" ${this._dirty ? "" : "disabled"}><ha-icon icon="mdi:content-save"></ha-icon><span>Speichern</span></button>` : "";
+    r.getElementById("pickbtn")?.addEventListener("click", () => this._panelDialog());
+    r.getElementById("save")?.addEventListener("click", () => this._save());
+    r.getElementById("undo")?.addEventListener("click", () => {
+      this._cfg = JSON.parse(this._saved); this._sel = null;
+      this._page = Math.min(this._page, this._cfg.pages.length - 1); this._renderAll();
+    });
+  }
+
+  _renderTabs() {
+    const r = this.shadowRoot;
+    const pt = r.getElementById("pagetabs");
+    if (!pt) return;
+    pt.innerHTML = this._cfg.pages.map((p, i) => `<button class="tab ${i === this._page ? "act" : ""}" data-page="${i}">
+        ${p.id === this._cfg.start_page ? `<ha-icon icon="mdi:home"></ha-icon>` : ""}${esc(p.title)}</button>`).join("") +
+      `<button class="tab add" id="addpage" title="Seite hinzufügen"><ha-icon icon="mdi:plus"></ha-icon></button>`;
+    pt.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("click", () => {
+      this._page = +b.dataset.page; this._sel = null;
+      if (this._tab === "tile") this._tab = "page";
+      this._renderTabs(); this._renderPreview(); this._renderSide();
+    }));
+    r.getElementById("addpage").addEventListener("click", () => this._addPage());
+    const st = r.getElementById("sidetabs");
+    st.innerHTML = [["tile", "Kachel"], ["page", "Seite"], ["keys", "Tasten"], ["display", "Panel"]].map(([k, n]) =>
+      `<button class="tab ${this._tab === k ? "act" : ""}" data-tab="${k}">${n}</button>`).join("");
+    st.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+      this._tab = b.dataset.tab; this._renderTabs(); this._renderSide();
+    }));
+  }
+
+  // ---------- Vorschau ----------
+  _stateText(st) {
+    if (!st) return "";
+    try { if (this._hass.formatEntityState) return this._hass.formatEntityState(st); } catch (e) { /* alt */ }
+    return st.state + (st.attributes?.unit_of_measurement ? " " + st.attributes.unit_of_measurement : "");
+  }
 
   _renderPreview() {
     const el = this.shadowRoot.getElementById("preview");
-    if (!el) return;
+    if (!el || !this._pg) return;
     const th = THEME[this._cfg.theme === "light" ? "light" : "dark"];
     const { cols, rows } = this._grid;
     el.style.background = th.bg;
-    el.style.setProperty("--cols", cols);
-    el.style.setProperty("--rows", rows);
+    el.style.color = th.text;
+    const pct = (v, n) => (v / n) * 100;
     let html = "";
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++)
-      html += `<div class="cell" data-x="${x}" data-y="${y}" style="left:${x / cols * 100}%;top:${y / rows * 100}%;width:${100 / cols}%;height:${100 / rows}%"></div>`;
+      if (this._free(x, y, 1, 1)) html += `<div class="cell" style="left:${pct(x, cols)}%;top:${pct(y, rows)}%;width:${pct(1, cols)}%;height:${pct(1, rows)}%"><ha-icon icon="mdi:plus"></ha-icon></div>`;
     for (const t of this._pg.tiles) {
-      const w = t.w === "full" ? cols : t.w;
-      const st = this._stateOf(t.entity);
-      const on = st && ["on", "open", "playing", "unlocked", "active"].includes(st.state) && !["sensor", "cover", "climate", "weather"].includes(t.type);
-      const transparent = ["status", "heading"].includes(t.type);
-      const link = t.type === "page_link";
-      const bg = transparent || link ? "transparent" : on ? th.on : th.tile;
-      const fg = on ? th.onText : th.text;
-      let label = t.label || (st?.attributes?.friendly_name) || (link ? this._cfg.pages.find((p) => p.id === t.page)?.title : "") || "";
-      let value = "";
-      if (t.type === "status") { label = t.title === null ? "" : (typeof t.title === "string" && t.title !== "page" ? t.title : this._pg.title); value = "12:34"; }
-      else if (t.type === "heading") value = "";
-      else if (st) value = st.state + (st.attributes?.unit_of_measurement ? " " + st.attributes.unit_of_measurement : "");
-      else if (t.entity) value = "(Entity unbekannt)";
-      const bad = this._overlaps(t) || t.x + w > cols || t.y + t.h > rows;
-      html += `<div class="tile ${t.id === this._sel ? "sel" : ""} ${bad ? "bad" : ""}" data-id="${esc(t.id)}"
-        style="left:calc(${t.x / cols * 100}% + 2px);top:calc(${t.y / rows * 100}% + 2px);width:calc(${w / cols * 100}% - 4px);height:calc(${t.h / rows * 100}% - 4px);
-        background:${bg};color:${fg};${link ? `border:2px solid ${th.accent};` : ""}">
-        <div class="tt">${esc(TYPE_NAME[t.type] || t.type)}${t.icon ? " · " + esc(t.icon.replace("mdi:", "")) : ""}</div>
-        <div class="tl">${esc(label)}</div><div class="tv" style="color:${on ? th.onText : th.sub}">${esc(value)}</div>
-        <div class="rs" data-resize="${esc(t.id)}"></div></div>`;
+      const w = this._w(t), st = this._hass?.states?.[t.entity];
+      const on = st && ["on", "open", "playing", "unlocked", "active"].includes(st.state) &&
+        ["light", "switch", "binary_sensor", "media", "lock", "timer", "group"].includes(t.type);
+      const unavail = st && st.state === "unavailable";
+      const link = t.type === "page_link", bare = ["status", "heading"].includes(t.type);
+      const bg = bare || link ? "transparent" : unavail ? th.dis : on ? th.on : th.tile;
+      const fg = on ? th.onText : th.text, sub = on ? th.onText : th.sub;
+      const icon = t.icon || st?.attributes?.icon || TYPE[t.type]?.icon || "mdi:help";
+      let name = t.label || st?.attributes?.friendly_name || "", value = this._stateText(st);
+      if (link) name = t.label || this._cfg.pages.find((p) => p.id === t.page)?.title || "Seite wählen";
+      const missing = !NO_ENTITY.includes(t.type) && !t.entity;
+      if (missing) { name = TYPE[t.type]?.name; value = "Entity wählen"; }
+      else if (t.entity && !st) value = "Entity nicht gefunden";
+      let body;
+      if (t.type === "status") {
+        const title = t.title === null ? "" : typeof t.title === "string" && t.title !== "page" ? t.title : this._pg.title;
+        body = `<div class="status"><span class="stitle">${esc(title)}</span><span class="grow"></span><span class="ssub">Mo, 30. Nov.</span><span class="sclock">12:34</span></div>`;
+      } else if (t.type === "heading") {
+        body = `<div class="heading" style="font-size:${t.h > 1 ? 20 : 15}px">${esc(t.label || "Überschrift")}</div>`;
+      } else if (w === 1 && t.h === 1) {
+        body = `<div class="small"><ha-icon icon="${esc(icon)}" style="color:${link ? th.accent : on ? fg : sub}"></ha-icon></div>`;
+      } else {
+        body = `<ha-icon class="ticon" icon="${esc(icon)}" style="color:${link ? th.accent : on ? fg : sub}"></ha-icon>
+          <div class="txt ${t.h > 1 ? "big" : ""}"><div class="tname">${esc(name)}</div>${link ? "" : `<div class="tval" style="color:${missing ? th.accent : sub}">${esc(value)}</div>`}</div>`;
+      }
+      html += `<div class="tile ${t.id === this._sel ? "sel" : ""} ${bare ? "bare" : ""}" data-id="${esc(t.id)}"
+        style="left:${pct(t.x, cols)}%;top:${pct(t.y, rows)}%;width:${pct(w, cols)}%;height:${pct(t.h, rows)}%">
+        <div class="tin" style="background:${bg};color:${fg};${link ? `outline:2px solid ${th.accent};outline-offset:-2px;` : ""}">${body}</div>
+        ${t.id === this._sel ? `<div class="rs" data-resize="${esc(t.id)}"></div>` : ""}</div>`;
     }
-    el.innerHTML = html;
-  }
-
-  _entityOptions(type) {
-    const doms = DOMAINS[type];
-    const ids = Object.keys(this._hass?.states || {}).filter((e) => !doms || doms.includes(e.split(".")[0])).sort();
-    return ids.map((e) => `<option value="${esc(e)}">${esc(this._hass.states[e].attributes?.friendly_name || "")}</option>`).join("");
-  }
-
-  _actionEditor(path, a, allowDefault) {
-    a = a || (allowDefault ? null : { action: "none" });
-    const cur = a ? a.action : "";
-    return `<div class="act" data-path="${path}">
-      <select data-k="action">${allowDefault ? `<option value="" ${!a ? "selected" : ""}>Standard</option>` : ""}
-        ${ACTIONS.map(([k, n]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${n}</option>`).join("")}</select>
-      ${cur === "page" ? `<select data-k="page">${this._cfg.pages.map((p) => `<option value="${esc(p.id)}" ${p.id === a.page ? "selected" : ""}>${esc(p.title)}</option>`).join("")}</select>` : ""}
-      ${cur === "service" ? `<input data-k="service" placeholder="z. B. light.toggle" value="${esc(a.service || "")}">
-        <input data-k="entity_id" list="dl-all" placeholder="Ziel-Entity" value="${esc(a.target?.entity_id || "")}">
-        <input data-k="data" placeholder='Daten (JSON), z. B. {"brightness_pct":50}' value="${esc(a.data ? JSON.stringify(a.data) : "")}">` : ""}
-    </div>`;
-  }
-
-  _form() {
-    const c = this._cfg;
-    if (this._tab === "tile") {
-      const t = this._tile;
-      if (!t) return `<p class="muted">Kachel in der Vorschau anklicken oder ein leeres Feld antippen, um eine neue anzulegen.</p>`;
-      const needsEnt = !NO_ENTITY.includes(t.type);
-      return `
-        <label>Typ<select data-f="type">${TYPES.map(([k, n]) => `<option value="${k}" ${k === t.type ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-        ${needsEnt ? `<label>Entity<input data-f="entity" list="dl-ent" value="${esc(t.entity || "")}" placeholder="z. B. light.flur"></label>
-          <datalist id="dl-ent">${this._entityOptions(t.type)}</datalist>` : ""}
-        ${t.type === "alerts" ? `<label>Entities (eine je Zeile)<textarea data-f="entities" rows="4">${esc((t.entities || []).join("\n"))}</textarea></label>` : ""}
-        ${t.type === "page_link" ? `<label>Zielseite<select data-f="page">${c.pages.map((p) => `<option value="${esc(p.id)}" ${p.id === t.page ? "selected" : ""}>${esc(p.title)}</option>`).join("")}</select></label>` : ""}
-        ${t.type === "status" ? `<label>Titel<select data-f="title">
-            <option value="page" ${t.title === undefined || t.title === "page" ? "selected" : ""}>Seitenname</option>
-            <option value="__none" ${t.title === null ? "selected" : ""}>keiner</option>
-            <option value="__custom" ${typeof t.title === "string" && t.title !== "page" ? "selected" : ""}>eigener Text …</option></select></label>
-            ${typeof t.title === "string" && t.title !== "page" ? `<label>Text<input data-f="title_text" value="${esc(t.title)}"></label>` : ""}` : ""}
-        <label>Beschriftung<input data-f="label" value="${esc(t.label || "")}" placeholder="Standard: Name aus HA"></label>
-        <label>Icon<input data-f="icon" value="${esc(t.icon || "")}" placeholder="z. B. mdi:lightbulb (Standard aus HA)"></label>
-        <div class="row4">
-          <label>Spalte<input type="number" data-f="x" min="0" max="${this._grid.cols - 1}" value="${t.x}"></label>
-          <label>Zeile<input type="number" data-f="y" min="0" max="${this._grid.rows - 1}" value="${t.y}"></label>
-          <label>Breite<input type="number" data-f="w" min="1" max="${this._grid.cols}" value="${t.w === "full" ? this._grid.cols : t.w}"></label>
-          <label>Höhe<input type="number" data-f="h" min="1" max="${this._grid.rows}" value="${t.h}"></label>
-        </div>
-        <h3>Tippen</h3>${this._actionEditor("tile.tap", t.tap, true)}
-        <h3>Halten</h3>${this._actionEditor("tile.hold", t.hold, true)}
-        <p class="muted">„Standard“: Schalten/Licht umschalten, Rollo/Klima öffnen die Detailseite, Halten bei Licht/Rollo/Klima = Detailseite.</p>
-        <div class="btnrow"><button id="dup">Duplizieren</button><button id="del" class="danger">Kachel löschen</button></div>
-        <datalist id="dl-all">${this._entityOptions("alerts")}</datalist>`;
-    }
-    if (this._tab === "page") {
-      const p = this._pg;
-      return `
-        <label>Seitenname<input data-p="title" value="${esc(p.title)}"></label>
-        <label class="chk"><input type="checkbox" data-p="start" ${c.start_page === p.id ? "checked" : ""}> Startseite (Home-Taste)</label>
-        <div class="btnrow">
-          <button id="pleft" ${this._page === 0 ? "disabled" : ""}>◀ nach links</button>
-          <button id="pright" ${this._page === c.pages.length - 1 ? "disabled" : ""}>nach rechts ▶</button>
-        </div>
-        <div class="btnrow"><button id="pstatus">Statusleiste oben einfügen</button></div>
-        <div class="btnrow"><button id="pdel" class="danger" ${c.pages.length < 2 ? "disabled" : ""}>Seite löschen</button></div>
-        <p class="muted">ID: ${esc(p.id)} · ${p.tiles.length} Kacheln</p>`;
-    }
-    if (this._tab === "keys") {
-      const sk = c.softkeys || {};
-      return `<p class="muted">Jeder Druck geht zusätzlich als Ereignis <code>tsw_panel_key</code> an HA (Gerätetrigger „Taste … kurz/lang“).</p>` +
-        KEYS.map(([k, n]) => `<h3>${n}</h3>
-          <div class="keyrow"><span>tippen</span>${this._actionEditor(`key.${k}.tap`, sk[k]?.tap || KEY_DEFAULTS[k].tap, false)}</div>
-          <div class="keyrow"><span>halten</span>${this._actionEditor(`key.${k}.hold`, sk[k]?.hold || KEY_DEFAULTS[k].hold, false)}</div>`).join("") +
-        `<datalist id="dl-all">${this._entityOptions("alerts")}</datalist>`;
-    }
-    // Anzeige
-    const d = c.display || {};
-    const ss = c.screensaver || {};
-    const slots = ss.slots || [];
-    return `
-      <label>Name des Panels<input data-d="name" value="${esc(c.panel?.name || "")}"></label>
-      <label>Farbschema<select data-d="theme"><option value="dark" ${c.theme !== "light" ? "selected" : ""}>Dunkel</option>
-        <option value="light" ${c.theme === "light" ? "selected" : ""}>Hell</option></select></label>
-      <div class="row4">
-        <label>Helligkeit<input type="number" min="1" max="255" data-d="brightness" value="${d.brightness ?? 180}"></label>
-        <label>gedimmt<input type="number" min="0" max="255" data-d="dim_brightness" value="${d.dim_brightness ?? 20}"></label>
-        <label>dimmen nach s<input type="number" min="0" data-d="dim_after_s" value="${d.dim_after_s ?? 60}"></label>
-        <label>aus nach s<input type="number" min="0" data-d="off_after_s" value="${d.off_after_s ?? 600}"></label>
-      </div>
-      <p class="muted">0 s = nie. Im gedimmten Zustand zeigt das Panel den Bildschirmschoner.</p>
-      <h3>Bildschirmschoner</h3>
-      <label class="chk"><input type="checkbox" data-s="show_date" ${ss.show_date !== false ? "checked" : ""}> Datum anzeigen</label>
-      ${[0, 1].map((i) => `<div class="row3">
-        <label>Wert ${i + 1}<input data-slot="${i}" data-k="entity" list="dl-sens" value="${esc(slots[i]?.entity || "")}" placeholder="z. B. sensor.aussen"></label>
-        <label>Icon<input data-slot="${i}" data-k="icon" value="${esc(slots[i]?.icon || "")}" placeholder="mdi:thermometer"></label>
-        <label>Zusatz<input data-slot="${i}" data-k="suffix" value="${esc(slots[i]?.suffix || "")}" placeholder="außen"></label></div>`).join("")}
-      <label>Meldungen (nur sichtbar, wenn aktiv; eine Entity je Zeile)<textarea data-s="alerts" rows="4">${esc((ss.alerts || []).join("\n"))}</textarea></label>
-      <datalist id="dl-sens">${this._entityOptions("sensor")}</datalist>`;
-  }
-
-  // ---------- Ereignisse ----------
-  _wire() {
-    const r = this.shadowRoot;
-    const $ = (id) => r.getElementById(id);
-    $("panelsel")?.addEventListener("change", async (e) => {
-      if (this._dirty && !confirm("Ungespeicherte Änderungen verwerfen?")) { e.target.value = this._pid; return; }
-      this._pid = e.target.value; this._msg = ""; await this._loadCfg(); this._render();
-    });
-    $("copysel")?.addEventListener("change", (e) => this._copyFrom(e.target.value));
-    $("save")?.addEventListener("click", () => this._save());
-    $("reset")?.addEventListener("click", () => { this._cfg = JSON.parse(this._saved); this._sel = null; this._err = []; this._msg = ""; this._page = Math.min(this._page, this._cfg.pages.length - 1); this._render(); });
-    r.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("click", () => { this._page = +b.dataset.page; this._sel = null; this._render(); }));
-    r.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._render(); }));
-    $("addpage")?.addEventListener("click", () => this._addPage());
-    const pv = $("preview");
-    if (pv) {
-      pv.addEventListener("pointerdown", (e) => this._down(e));
-      pv.addEventListener("pointermove", (e) => this._move(e));
-      pv.addEventListener("pointerup", (e) => this._up(e));
-    }
-    const form = $("form");
-    if (form) {
-      form.addEventListener("change", (e) => this._formChange(e));
-      form.addEventListener("click", (e) => this._formClick(e));
-    }
+    el.innerHTML = html + `<div class="ghost" id="ghost" hidden></div>`;
   }
 
   _cellAt(e) {
@@ -373,220 +355,500 @@ class TswPanelEditor extends HTMLElement {
   }
 
   _down(e) {
-    const rs = e.target.closest("[data-resize]");
-    const tl = e.target.closest(".tile");
+    const path = e.composedPath();
+    const rs = path.find((n) => n.dataset?.resize);
+    const tl = path.find((n) => n.classList?.contains("tile"));
     const c = this._cellAt(e);
-    if (rs || tl) {
-      const t = this._pg.tiles.find((x) => x.id === (rs ? rs.dataset.resize : tl.dataset.id));
-      this._sel = t.id;
-      this._tab = "tile";
-      if (t.w === "full") t.w = this._grid.cols;
-      this._drag = { id: t.id, mode: rs ? "size" : "move", sx: c.x, sy: c.y, ox: t.x, oy: t.y, ow: t.w, oh: t.h, moved: false };
-      try { e.target.setPointerCapture?.(e.pointerId); } catch { /* synthetische Ereignisse */ }
-      this._renderPreview();
-      return;
+    if (!rs && !tl) { this._addDialog(c.x, c.y); return; }
+    const t = this._pg.tiles.find((x) => x.id === (rs ? rs.dataset.resize : tl.dataset.id));
+    if (this._sel !== t.id || this._tab !== "tile") {
+      this._sel = t.id; this._tab = "tile"; this._renderTabs(); this._renderSide();
     }
-    // leeres Feld: neue Kachel 1x1
-    const id = this._newId();
-    const t = { id, type: "sensor", entity: "", x: c.x, y: c.y, w: 1, h: 1 };
-    this._pg.tiles.push(t);
-    this._sel = id;
-    this._tab = "tile";
-    this._render();
+    if (t.w === "full") t.w = this._grid.cols;
+    this._drag = { t, mode: rs ? "size" : "move", sx: c.x, sy: c.y, x: t.x, y: t.y, w: t.w, h: t.h };
+    try { this.shadowRoot.getElementById("preview").setPointerCapture(e.pointerId); } catch (x) { /* Test */ }
+    this._renderPreview();
   }
 
   _move(e) {
     const d = this._drag;
     if (!d) return;
-    const c = this._cellAt(e);
-    const t = this._pg.tiles.find((x) => x.id === d.id);
-    const { cols, rows } = this._grid;
+    const c = this._cellAt(e), { cols, rows } = this._grid, t = d.t;
     if (d.mode === "move") {
-      t.x = Math.max(0, Math.min(cols - t.w, d.ox + c.x - d.sx));
-      t.y = Math.max(0, Math.min(rows - t.h, d.oy + c.y - d.sy));
+      d.x = Math.max(0, Math.min(cols - t.w, t.x + c.x - d.sx));
+      d.y = Math.max(0, Math.min(rows - t.h, t.y + c.y - d.sy));
     } else {
-      t.w = Math.max(1, Math.min(cols - t.x, d.ow + c.x - d.sx));
-      t.h = Math.max(1, Math.min(rows - t.y, d.oh + c.y - d.sy));
+      d.w = Math.max(1, Math.min(cols - t.x, t.w + c.x - d.sx));
+      d.h = Math.max(1, Math.min(rows - t.y, t.h + c.y - d.sy));
     }
-    if (t.x !== d.ox || t.y !== d.oy || t.w !== d.ow || t.h !== d.oh) d.moved = true;
-    this._renderPreview();
+    const g = this.shadowRoot.getElementById("ghost");
+    Object.assign(g.style, { left: d.x / cols * 100 + "%", top: d.y / rows * 100 + "%",
+      width: d.w / cols * 100 + "%", height: d.h / rows * 100 + "%" });
+    g.classList.toggle("bad", !this._free(d.x, d.y, d.w, d.h, t.id));
+    g.hidden = d.x === t.x && d.y === t.y && d.w === t.w && d.h === t.h;
   }
 
   _up() {
-    if (!this._drag) return;
+    const d = this._drag;
+    if (!d) return;
     this._drag = null;
-    this._render();
+    const t = d.t;
+    if (d.x === t.x && d.y === t.y && d.w === t.w && d.h === t.h) { this._renderPreview(); return; }
+    const [mw, mh] = MIN_SIZE[t.type] || [1, 1];
+    if (!this._free(d.x, d.y, d.w, d.h, t.id)) this._showToast("Dort ist kein Platz – Kachel bleibt, wo sie war.", true);
+    else if (d.w < mw || d.h < mh) this._showToast(`${TYPE[t.type].name} braucht mindestens ${mw}×${mh} Felder.`, true);
+    else Object.assign(t, { x: d.x, y: d.y, w: d.w, h: d.h });
+    this._changed(true);
+  }
+
+  // ---------- Dialoge ----------
+  _dialog(title, body, wire) {
+    const d = this.shadowRoot.getElementById("dialog");
+    d.innerHTML = `<div class="scrim"></div><div class="dlg"><div class="dlghead"><h2>${esc(title)}</h2>
+      <button class="iconbtn" id="dlgclose"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="dlgbody">${body}</div></div>`;
+    const close = () => (d.innerHTML = "");
+    d.querySelector(".scrim").addEventListener("click", close);
+    d.querySelector("#dlgclose").addEventListener("click", close);
+    wire(d, close);
+  }
+
+  _addDialog(x, y) {
+    const body = `<p class="muted">Die Größe kannst du danach am Punkt unten rechts ändern.</p>
+      <div class="typegrid">${TYPES.map(([k, n, i]) => `<button class="typebtn" data-type="${k}"><ha-icon icon="${i}"></ha-icon><span>${n}</span></button>`).join("")}</div>`;
+    this._dialog("Kachel hinzufügen", body, (d, close) => d.querySelectorAll("[data-type]").forEach((b) =>
+      b.addEventListener("click", () => { close(); this._addTile(b.dataset.type, x, y); })));
+  }
+
+  _addTile(type, x, y) {
+    const { cols } = this._grid;
+    const min = MIN_SIZE[type] || [1, 1];
+    let want = ["light", "cover", "climate"].includes(type) ? [2, 2] : min;
+    if (type === "status") { x = 0; want = [cols, 1]; }
+    let pos = null;
+    for (const [tw, th] of [want, min]) {
+      for (const [ox, oy] of [[x, y], [x - tw + 1, y], [x, y - th + 1], [x - tw + 1, y - th + 1]])
+        if (this._free(ox, oy, tw, th)) { pos = [ox, oy, tw, th]; break; }
+      if (pos) break;
+    }
+    if (!pos) { this._showToast(`Hier ist nicht genug Platz (${TYPE[type].name} braucht ${min[0]}×${min[1]}).`, true); return; }
+    const t = { id: this._newId(), type, x: pos[0], y: pos[1], w: pos[2], h: pos[3] };
+    if (type === "page_link") t.page = this._cfg.pages.find((p) => p !== this._pg)?.id || this._pg.id;
+    if (type === "heading") t.label = "Überschrift";
+    this._pg.tiles.push(t);
+    this._sel = t.id; this._tab = "tile";
+    this._renderTabs(); this._changed(true);
+  }
+
+  _panelDialog() {
+    const body = `<div class="list">${this._panels.map((p) => `<button class="listitem ${p.panel_id === this._pid ? "act" : ""}" data-pid="${esc(p.panel_id)}">
+        <ha-icon icon="mdi:tablet-dashboard"></ha-icon><div><div>${esc(p.name || p.panel_id)}</div>
+        <div class="muted">${p.online ? "verbunden" : "nicht verbunden"}${p.ip ? " · " + esc(p.ip) : ""} · Firmware ${esc(p.fw || "?")}</div></div>
+        <span class="dot ${p.online ? "on" : ""}"></span></button>`).join("")}</div>
+      ${this._panels.length > 1 ? `<h3>Layout übernehmen</h3><p class="muted">Ersetzt das Layout des aktuellen Panels durch eine Kopie (erst mit „Speichern“ wirksam).</p>
+        <div class="list">${this._panels.filter((p) => p.panel_id !== this._pid).map((p) => `<button class="listitem" data-copy="${esc(p.panel_id)}">
+        <ha-icon icon="mdi:content-copy"></ha-icon><div>Kopie von ${esc(p.name || p.panel_id)}</div></button>`).join("")}</div>` : ""}`;
+    this._dialog("Panel wählen", body, (d, close) => {
+      d.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", async () => {
+        if (this._dirty && !confirm("Ungespeicherte Änderungen verwerfen?")) return;
+        close(); this._pid = b.dataset.pid; await this._loadCfg(); this._renderAll();
+      }));
+      d.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+        close();
+        const other = await this._hass.callWS({ type: "tsw_panel/get_config", panel_id: b.dataset.copy });
+        const keep = this._cfg.panel;
+        this._cfg = clone(other); this._cfg.panel = keep; this._page = 0; this._sel = null;
+        this._renderAll(); this._showToast("Layout übernommen – zum Übertragen „Speichern“.");
+      }));
+    });
   }
 
   _addPage() {
-    const title = prompt("Name der neuen Seite", "Neue Seite");
-    if (!title) return;
-    let id = slug(title), n = 2;
-    while (this._cfg.pages.some((p) => p.id === id)) id = slug(title) + "_" + n++;
-    const cols = this._grid.cols;
-    this._cfg.pages.push({ id, title, tiles: [{ id: this._newId(), type: "status", x: 0, y: 0, w: cols, h: 1 }] });
-    this._page = this._cfg.pages.length - 1;
-    this._sel = null;
-    this._tab = "page";
-    this._render();
+    const n = this._cfg.pages.length + 1;
+    const title = `Seite ${n}`;
+    let id = slug(title), k = 2;
+    while (this._cfg.pages.some((p) => p.id === id)) id = slug(title) + "_" + k++;
+    this._cfg.pages.push({ id, title, tiles: [{ id: this._newId(), type: "status", x: 0, y: 0, w: this._grid.cols, h: 1 }] });
+    this._page = this._cfg.pages.length - 1; this._sel = null; this._tab = "page";
+    this._renderTabs(); this._changed(true);
   }
 
-  _setAction(path, el) {
-    const box = el.closest(".act");
-    const get = (k) => box.querySelector(`[data-k="${k}"]`)?.value ?? "";
-    const action = get("action");
-    let a = null;
-    if (action) {
-      a = { action };
-      if (action === "page") a.page = get("page") || this._cfg.pages[0].id;
-      if (action === "service") {
-        a.service = get("service").trim();
-        const ent = get("entity_id").trim();
-        if (ent) a.target = { entity_id: ent };
-        const data = get("data").trim();
-        if (data) { try { a.data = JSON.parse(data); } catch { alert("Daten sind kein gültiges JSON – ignoriert."); } }
-      }
-    }
-    const [scope, ...rest] = path.split(".");
-    if (scope === "tile") {
-      const t = this._tile;
-      if (a) t[rest[0]] = a; else delete t[rest[0]];
-    } else {
-      const sk = this._cfg.softkeys = this._cfg.softkeys || clone(KEY_DEFAULTS);
-      sk[rest[0]] = sk[rest[0]] || clone(KEY_DEFAULTS[rest[0]]);
-      sk[rest[0]][rest[1]] = a || { action: "none" };
-    }
+  _deleteTile() {
+    this._pg.tiles = this._pg.tiles.filter((t) => t.id !== this._sel);
+    this._sel = null; this._changed(true);
   }
 
-  _formChange(e) {
-    const el = e.target;
+  _duplicate() {
+    const t = clone(this._tile); t.id = this._newId();
+    const { cols, rows } = this._grid, w = this._w(t);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++)
+      if (this._free(x, y, w, t.h)) { Object.assign(t, { x, y }); this._pg.tiles.push(t); this._sel = t.id; this._changed(true); return; }
+    this._showToast("Kein freier Platz für die Kopie.", true);
+  }
+
+  _showToast(text, warn = false) {
+    const t = this.shadowRoot.getElementById("toast");
+    if (!t) return;
+    t.textContent = text; t.hidden = false; t.classList.toggle("warn", warn);
+    clearTimeout(this._toastT); this._toastT = setTimeout(() => (t.hidden = true), warn ? 6000 : 4000);
+  }
+
+  // ---------- Seitenleiste ----------
+  _form(schema, data, onChange) {
+    if (!this._native) return fallbackForm(schema, data, onChange, this._hass);
+    const el = document.createElement("ha-form");
+    el.hass = this._hass; el.schema = schema; el.data = data;
+    el.computeLabel = (s) => LABELS[s.name] ?? s.label ?? s.name;
+    el.addEventListener("value-changed", (e) => { e.stopPropagation(); el.data = e.detail.value; onChange({ ...e.detail.value }); });
+    return el;
+  }
+
+  _actionSchema(a, allowDefault) {
+    const s = [{ name: "action", selector: sel(allowDefault ? ACTIONS : ACTIONS.slice(1)) }];
+    if (a?.action === "page") s.push({ name: "page", selector: sel(this._cfg.pages.map((p) => [p.id, p.title])) });
+    if (a?.action === "service") s.push({ name: "service", selector: { text: {} } }, { name: "entity_id", selector: { entity: {} } },
+      { name: "data", selector: { object: {} } });
+    return s;
+  }
+  _actionData(a) {
+    return { action: a?.action || "", page: a?.page, service: a?.service, entity_id: a?.target?.entity_id, data: a?.data };
+  }
+  _actionFrom(v) {
+    if (!v.action) return null;
+    const a = { action: v.action };
+    if (v.action === "page") a.page = v.page || this._cfg.pages[0].id;
+    if (v.action === "service") {
+      a.service = (v.service || "").trim();
+      if (v.entity_id) a.target = { entity_id: v.entity_id };
+      if (v.data && typeof v.data === "object" && Object.keys(v.data).length) a.data = v.data;
+    }
+    return a;
+  }
+
+  _section(host, title, el, sub) {
+    const s = document.createElement("div");
+    s.className = "section";
+    s.innerHTML = `${title ? `<h3>${title}</h3>` : ""}${sub ? `<p class="muted">${sub}</p>` : ""}`;
+    s.appendChild(el);
+    host.appendChild(s);
+    return s;
+  }
+
+  _actionSection(host, title, cur, allowDefault, sub, set) {
+    const wrap = document.createElement("div");
+    const render = () => {
+      wrap.innerHTML = "";
+      const a = cur();
+      wrap.appendChild(this._form(this._actionSchema(a, allowDefault), this._actionData(a), (v) => {
+        const before = cur()?.action || "";
+        set(this._actionFrom(v));
+        this._changed();
+        if ((v.action || "") !== before) render();
+      }));
+    };
+    render();
+    this._section(host, title, wrap, sub);
+  }
+
+  _renderSide() {
+    const host = this.shadowRoot.getElementById("side");
+    if (!host) return;
+    host.innerHTML = "";
     const c = this._cfg;
-    const act = el.closest(".act");
-    if (act) { this._setAction(act.dataset.path, el); this._render(); return; }
-    if (el.dataset.f) {
-      const t = this._tile, f = el.dataset.f, v = el.value;
-      if (["x", "y", "w", "h"].includes(f)) t[f] = Math.max(f === "w" || f === "h" ? 1 : 0, parseInt(v, 10) || 0);
-      else if (f === "entities") t.entities = v.split(/[\s,]+/).filter(Boolean);
-      else if (f === "title") { if (v === "page") delete t.title; else if (v === "__none") t.title = null; else t.title = t.title && t.title !== "page" ? t.title : "Titel"; }
-      else if (f === "title_text") t.title = v;
-      else if (f === "type") {
-        t.type = v;
-        const [mw, mh] = MIN_SIZE[v] || [1, 1];
-        t.w = Math.max(t.w === "full" ? this._grid.cols : t.w, mw); t.h = Math.max(t.h, mh);
-        if (v === "page_link" && !t.page) t.page = c.pages.find((p) => p !== this._pg)?.id || c.pages[0].id;
-        if (NO_ENTITY.includes(v)) delete t.entity;
-        if (v === "status") { t.x = 0; t.w = this._grid.cols; t.h = 1; }
-      } else if (v === "") delete t[f];
-      else t[f] = v.trim();
-    } else if (el.dataset.p) {
-      if (el.dataset.p === "title") this._pg.title = el.value;
-      if (el.dataset.p === "start" && el.checked) c.start_page = this._pg.id;
-    } else if (el.dataset.d) {
-      const k = el.dataset.d;
-      if (k === "name") { c.panel = c.panel || {}; c.panel.name = el.value; }
-      else if (k === "theme") c.theme = el.value;
-      else { c.display = c.display || {}; c.display[k] = parseInt(el.value, 10) || 0; }
-    } else if (el.dataset.s) {
-      c.screensaver = c.screensaver || { show_date: true, slots: [], alerts: [] };
-      if (el.dataset.s === "show_date") c.screensaver.show_date = el.checked;
-      if (el.dataset.s === "alerts") c.screensaver.alerts = el.value.split(/[\s,]+/).filter(Boolean);
-    } else if (el.dataset.slot !== undefined) {
-      c.screensaver = c.screensaver || { show_date: true, slots: [], alerts: [] };
-      const sl = c.screensaver.slots = c.screensaver.slots || [];
-      const i = +el.dataset.slot;
-      sl[i] = sl[i] || {};
-      if (el.value.trim()) sl[i][el.dataset.k] = el.value.trim(); else delete sl[i][el.dataset.k];
-      c.screensaver.slots = sl.filter((s) => s && s.entity);
-    }
-    this._err = [];
-    this._render();
+    if (this._tab === "tile") return this._sideTile(host);
+    if (this._tab === "page") return this._sidePage(host);
+    if (this._tab === "keys") return this._sideKeys(host);
+    // Panel / Anzeige
+    const d = c.display || {}, ss = c.screensaver || {}, sl = ss.slots || [];
+    const num = (min, max, mode = "box") => ({ number: { min, max, mode, step: 1 } });
+    const data = {
+      name: c.panel?.name, theme: c.theme === "light" ? "light" : "dark",
+      brightness: d.brightness ?? 180, dim_brightness: d.dim_brightness ?? 20,
+      dim_after_s: d.dim_after_s ?? 60, off_after_s: d.off_after_s ?? 600, show_date: ss.show_date !== false,
+      slot1: sl[0]?.entity, slot1_icon: sl[0]?.icon, slot1_suffix: sl[0]?.suffix,
+      slot2: sl[1]?.entity, slot2_icon: sl[1]?.icon, slot2_suffix: sl[1]?.suffix, alerts: ss.alerts || [],
+    };
+    const g = (schema) => ({ type: "grid", name: "", schema });
+    this._section(host, "Panel", this._form([
+      { name: "name", selector: { text: {} } },
+      { name: "theme", selector: sel([["dark", "Dunkel"], ["light", "Hell"]]) },
+    ], data, (v) => { c.panel = c.panel || {}; c.panel.name = v.name || ""; c.theme = v.theme; this._changed(); }));
+    this._section(host, "Bildschirm", this._form([
+      { name: "brightness", selector: num(1, 255, "slider") }, { name: "dim_brightness", selector: num(0, 255, "slider") },
+      g([{ name: "dim_after_s", selector: num(0, 86400) }, { name: "off_after_s", selector: num(0, 86400) }]),
+    ], data, (v) => {
+      c.display = { brightness: v.brightness, dim_brightness: v.dim_brightness, dim_after_s: v.dim_after_s, off_after_s: v.off_after_s };
+      this._changed();
+    }), "Im gedimmten Zustand zeigt das Panel den Bildschirmschoner mit großer Uhr.");
+    this._section(host, "Bildschirmschoner", this._form([
+      { name: "show_date", selector: { boolean: {} } },
+      { name: "slot1", selector: { entity: {} } }, g([{ name: "slot1_icon", selector: { icon: {} } }, { name: "slot1_suffix", selector: { text: {} } }]),
+      { name: "slot2", selector: { entity: {} } }, g([{ name: "slot2_icon", selector: { icon: {} } }, { name: "slot2_suffix", selector: { text: {} } }]),
+      { name: "alerts", selector: { entity: { multiple: true } } },
+    ], data, (v) => {
+      const slot = (i) => v[`slot${i}`] ? Object.fromEntries(Object.entries({ entity: v[`slot${i}`], icon: v[`slot${i}_icon`], suffix: v[`slot${i}_suffix`] }).filter(([, x]) => x)) : null;
+      c.screensaver = { show_date: !!v.show_date, slots: [slot(1), slot(2)].filter(Boolean), alerts: v.alerts || [] };
+      this._changed();
+    }));
   }
 
-  _formClick(e) {
-    const id = e.target.id;
-    const c = this._cfg;
-    if (id === "del") { this._pg.tiles = this._pg.tiles.filter((t) => t.id !== this._sel); this._sel = null; }
-    else if (id === "dup") {
-      const t = clone(this._tile); t.id = this._newId();
-      const { cols, rows } = this._grid;
-      outer: for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-        t.x = x; t.y = y;
-        if (x + t.w <= cols && y + t.h <= rows && !this._overlaps(t)) break outer;
+  _sideTile(host) {
+    const c = this._cfg, t = this._tile;
+    if (!t) {
+      host.innerHTML = `<div class="emptyside"><ha-icon icon="mdi:cursor-default-click-outline"></ha-icon>
+        <p>Kachel in der Vorschau antippen, um sie zu bearbeiten – oder ein freies Feld, um eine neue hinzuzufügen.</p></div>`;
+      return;
+    }
+    const head = document.createElement("div");
+    head.className = "tilehead";
+    head.innerHTML = `<ha-icon icon="${TYPE[t.type]?.icon}"></ha-icon><div class="grow"><div class="ttitle">${esc(TYPE[t.type]?.name || t.type)}</div>
+      <div class="muted">${this._w(t)}×${t.h} Felder · Spalte ${t.x + 1}, Zeile ${t.y + 1}</div></div>
+      <button class="iconbtn" id="dup" title="Duplizieren"><ha-icon icon="mdi:content-duplicate"></ha-icon></button>
+      <button class="iconbtn danger" id="del" title="Löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>`;
+    host.appendChild(head);
+    head.querySelector("#del").addEventListener("click", () => this._deleteTile());
+    head.querySelector("#dup").addEventListener("click", () => this._duplicate());
+
+    const schema = [{ name: "type", selector: sel(TYPES.map(([k, n]) => [k, n])) }];
+    if (!NO_ENTITY.includes(t.type)) schema.push({ name: "entity", selector: { entity: { domain: DOMAINS[t.type] } } });
+    if (t.type === "alerts") schema.push({ name: "entities", selector: { entity: { multiple: true } } });
+    if (t.type === "page_link") schema.push({ name: "page", selector: sel(c.pages.map((p) => [p.id, p.title])) });
+    const custom = typeof t.title === "string" && t.title !== "page";
+    if (t.type === "status") {
+      schema.push({ name: "title_mode", selector: sel([["page", "Seitenname"], ["custom", "Eigener Text"], ["none", "Kein Titel"]]) });
+      if (custom) schema.push({ name: "title_text", selector: { text: {} } });
+    } else schema.push({ name: "label", selector: { text: {} } });
+    if (!["status", "heading"].includes(t.type)) schema.push({ name: "icon", selector: { icon: {} } });
+    const data = {
+      type: t.type, entity: t.entity, entities: t.entities || [], page: t.page, label: t.label, icon: t.icon,
+      title_mode: t.title === null ? "none" : custom ? "custom" : "page", title_text: custom ? t.title : "",
+    };
+    this._section(host, "", this._form(schema, data, (v) => {
+      if (v.type !== t.type) {
+        t.type = v.type;
+        const [mw, mh] = MIN_SIZE[v.type] || [1, 1];
+        const nw = Math.max(this._w(t), mw), nh = Math.max(t.h, mh);
+        if (this._free(t.x, t.y, nw, nh, t.id)) { t.w = nw; t.h = nh; }
+        if (NO_ENTITY.includes(v.type)) delete t.entity;
+        if (v.type === "page_link" && !t.page) t.page = c.pages.find((p) => p !== this._pg)?.id || c.pages[0].id;
+        this._changed(true); return;
       }
-      this._pg.tiles.push(t); this._sel = t.id;
-    } else if (id === "pdel") {
-      if (!confirm(`Seite „${this._pg.title}“ löschen?`)) return;
-      const gone = this._pg.id;
+      for (const k of ["entity", "page", "label", "icon"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
+      if (t.type === "alerts") t.entities = v.entities || [];
+      if (t.type === "status") {
+        const before = t.title === null ? "none" : typeof t.title === "string" && t.title !== "page" ? "custom" : "page";
+        if (v.title_mode === "none") t.title = null;
+        else if (v.title_mode === "custom") t.title = v.title_text || (before === "custom" ? t.title : "Titel");
+        else delete t.title;
+        if (v.title_mode !== before) { this._changed(true); return; }
+      }
+      this._changed();
+    }));
+    const hint = { light: "Standard: Tippen schaltet, Halten öffnet die Lichtseite.",
+      cover: "Standard: Tippen und Halten öffnen die Rolloseite.", climate: "Standard: Tippen und Halten öffnen die Klimaseite.",
+      button: "Standard: Tippen löst die Szene bzw. das Skript aus.", switch: "Standard: Tippen schaltet." }[t.type];
+    this._actionSection(host, "Beim Tippen", () => t.tap, true, hint, (a) => { if (a) t.tap = a; else delete t.tap; });
+    this._actionSection(host, "Beim Halten", () => t.hold, true, "", (a) => { if (a) t.hold = a; else delete t.hold; });
+  }
+
+  _sidePage(host) {
+    const c = this._cfg, p = this._pg;
+    this._section(host, "", this._form([{ name: "ptitle", selector: { text: {} } }, { name: "start", selector: { boolean: {} } }],
+      { ptitle: p.title, start: c.start_page === p.id }, (v) => {
+        if (v.ptitle) p.title = v.ptitle;
+        if (v.start) c.start_page = p.id;
+        this._renderTabs(); this._changed();
+      }));
+    const btns = document.createElement("div");
+    btns.className = "btnrow";
+    btns.innerHTML = `<button class="txtbtn" id="pleft" ${this._page === 0 ? "disabled" : ""}><ha-icon icon="mdi:chevron-left"></ha-icon>Nach links</button>
+      <button class="txtbtn" id="pright" ${this._page === c.pages.length - 1 ? "disabled" : ""}>Nach rechts<ha-icon icon="mdi:chevron-right"></ha-icon></button>
+      <span class="grow"></span>
+      <button class="txtbtn danger" id="pdel" ${c.pages.length < 2 ? "disabled" : ""}><ha-icon icon="mdi:delete-outline"></ha-icon>Seite löschen</button>`;
+    host.appendChild(btns);
+    const move = (d) => { const j = this._page + d; [c.pages[this._page], c.pages[j]] = [c.pages[j], c.pages[this._page]]; this._page = j; this._renderTabs(); this._changed(true); };
+    btns.querySelector("#pleft").addEventListener("click", () => move(-1));
+    btns.querySelector("#pright").addEventListener("click", () => move(1));
+    btns.querySelector("#pdel").addEventListener("click", () => {
+      if (!confirm(`Seite „${p.title}“ mit ${p.tiles.length} Kacheln löschen?`)) return;
       c.pages.splice(this._page, 1);
-      if (c.start_page === gone) c.start_page = c.pages[0].id;
-      this._page = Math.max(0, this._page - 1);
-    } else if (id === "pleft" || id === "pright") {
-      const j = this._page + (id === "pleft" ? -1 : 1);
-      [c.pages[this._page], c.pages[j]] = [c.pages[j], c.pages[this._page]];
-      this._page = j;
-    } else if (id === "pstatus") {
-      const cols = this._grid.cols;
-      if (this._pg.tiles.some((t) => t.y === 0)) { alert("Zeile 1 ist belegt – erst Kacheln verschieben."); return; }
-      this._pg.tiles.push({ id: this._newId(), type: "status", x: 0, y: 0, w: cols, h: 1 });
-    } else return;
-    this._render();
+      if (c.start_page === p.id) c.start_page = c.pages[0].id;
+      this._page = Math.max(0, this._page - 1); this._renderTabs(); this._changed(true);
+    });
+  }
+
+  _sideKeys(host) {
+    const c = this._cfg;
+    const sk = c.softkeys = c.softkeys || clone(KEY_DEFAULTS);
+    const info = document.createElement("p");
+    info.className = "muted";
+    info.innerHTML = "Die fünf Tasten rechts neben dem Bild. Jeder Druck löst zusätzlich das Ereignis <code>tsw_panel_key</code> aus – in Automationen als Gerätetrigger „Taste … kurz/lang gedrückt“.";
+    host.appendChild(info);
+    this._keySel = this._keySel || "light";
+    const keys = document.createElement("div");
+    keys.className = "keys";
+    keys.innerHTML = KEYS.map(([k, n, i]) => `<button class="keybtn ${k === this._keySel ? "act" : ""}" data-key="${k}"><ha-icon icon="${i}"></ha-icon><span>${n}</span></button>`).join("");
+    host.appendChild(keys);
+    keys.querySelectorAll("[data-key]").forEach((b) => b.addEventListener("click", () => { this._keySel = b.dataset.key; this._renderSide(); }));
+    const k = this._keySel;
+    sk[k] = sk[k] || clone(KEY_DEFAULTS[k]);
+    this._actionSection(host, "Kurz drücken", () => sk[k].tap, false, "", (a) => { sk[k].tap = a || { action: "none" }; });
+    this._actionSection(host, "Lang drücken (0,8 s)", () => sk[k].hold, false, "", (a) => { sk[k].hold = a || { action: "none" }; });
   }
 }
 
+// ---------- Rueckfall-Formular (wenn ha-form nicht geladen werden kann) ----------
+function fallbackForm(schema, data, onChange, hass) {
+  const box = document.createElement("div");
+  box.className = "fbform";
+  const val = { ...data };
+  for (const s of schema.flatMap((x) => (x.type === "grid" ? x.schema : [x]))) {
+    const lab = document.createElement("label");
+    lab.textContent = LABELS[s.name] ?? s.name;
+    const sl = s.selector || {};
+    let inp;
+    if (sl.select) {
+      inp = document.createElement("select");
+      inp.innerHTML = sl.select.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
+      inp.value = val[s.name] ?? "";
+    } else if (sl.boolean) {
+      inp = document.createElement("input"); inp.type = "checkbox"; inp.checked = !!val[s.name];
+    } else if (sl.object) {
+      inp = document.createElement("textarea"); inp.value = val[s.name] ? JSON.stringify(val[s.name]) : "";
+    } else {
+      inp = document.createElement("input");
+      if (sl.number) { inp.type = "number"; inp.min = sl.number.min; inp.max = sl.number.max; }
+      inp.value = Array.isArray(val[s.name]) ? val[s.name].join(", ") : val[s.name] ?? "";
+      if (sl.entity) {
+        const id = "dl" + Math.random().toString(36).slice(2);
+        inp.setAttribute("list", id);
+        const dl = document.createElement("datalist"); dl.id = id;
+        const doms = sl.entity.domain;
+        dl.innerHTML = Object.keys(hass?.states || {}).filter((e) => !doms || doms.includes(e.split(".")[0])).sort()
+          .map((e) => `<option value="${esc(e)}">`).join("");
+        lab.appendChild(dl);
+      }
+    }
+    inp.addEventListener("change", () => {
+      let v = sl.boolean ? inp.checked : inp.value;
+      if (sl.number) v = parseInt(v, 10) || 0;
+      if (sl.entity?.multiple) v = String(v).split(/[\s,]+/).filter(Boolean);
+      if (sl.object) { try { v = v ? JSON.parse(v) : undefined; } catch (e) { v = undefined; } }
+      val[s.name] = v;
+      onChange({ ...val });
+    });
+    lab.appendChild(inp);
+    box.appendChild(lab);
+  }
+  return box;
+}
+
 const CSS = `
-:host { display:block; height:100%; background:var(--primary-background-color); color:var(--primary-text-color);
-  font-family:var(--paper-font-body1_-_font-family, Roboto, sans-serif); overflow:auto; }
-.top { display:flex; align-items:center; gap:10px; padding:8px 16px; background:var(--app-header-background-color, var(--primary-color));
-  color:var(--app-header-text-color, #fff); position:sticky; top:0; z-index:2; flex-wrap:wrap; }
-.top h1 { font-size:20px; font-weight:400; margin:0 8px 0 0; }
-.top select { max-width:260px; }
+:host { display:block; height:100%; overflow:auto; background:var(--primary-background-color); color:var(--primary-text-color);
+  font-family:var(--ha-font-family-body, Roboto, Noto, sans-serif); outline:none; }
+ha-icon { --mdc-icon-size:20px; display:inline-flex; }
+.toolbar { display:flex; align-items:center; gap:8px; height:var(--header-height, 56px); padding:0 12px; box-sizing:border-box;
+  background:var(--app-header-background-color); color:var(--app-header-text-color, var(--text-primary-color));
+  border-bottom:var(--app-header-border-bottom, none); position:sticky; top:0; z-index:4; }
+.title { font-size:20px; font-weight:400; margin:0 12px 0 4px; white-space:nowrap; }
+:host([narrow]) .title { display:none; }
 .grow { flex:1; }
-button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--divider-color, #ccc);
-  background:var(--card-background-color, #fff); color:var(--primary-text-color); cursor:pointer; }
-button:disabled { opacity:.45; cursor:default; }
-button.primary { background:var(--primary-color); color:var(--text-primary-color, #fff); border-color:transparent; }
-button.danger { color:var(--error-color, #c00); }
-select, input, textarea { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(--divider-color, #ccc);
-  background:var(--card-background-color, #fff); color:var(--primary-text-color); box-sizing:border-box; }
-.msg { margin:12px 16px 0; padding:10px 14px; border-radius:8px; background:var(--success-color, #2e7d32); color:#fff; }
-.err { margin:12px 16px 0; padding:10px 14px; border-radius:8px; background:var(--error-color, #c62828); color:#fff; }
-.err ul { margin:4px 0 0 18px; padding:0; }
-.empty { padding:40px 16px; color:var(--secondary-text-color); }
-.main { display:flex; gap:16px; padding:16px; align-items:flex-start; flex-wrap:wrap; }
-.left { flex:1 1 560px; min-width:320px; }
-.right { flex:0 1 380px; min-width:300px; background:var(--card-background-color, #fff); border-radius:12px; padding:12px;
-  box-shadow:var(--ha-card-box-shadow, 0 1px 3px rgba(0,0,0,.2)); }
-.pages { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
-.ptab.act, .tab.act { background:var(--primary-color); color:var(--text-primary-color, #fff); border-color:transparent; }
-.ptab.add { border-style:dashed; }
-.previewwrap { width:100%; max-width:960px; }
-.preview { position:relative; width:100%; aspect-ratio:800/480; border-radius:10px; overflow:hidden; user-select:none; touch-action:none;
-  font-family:Inter, Roboto, sans-serif; }
-.cell { position:absolute; box-sizing:border-box; border:1px dashed rgba(127,127,127,.18); }
-.cell:hover { background:rgba(127,127,127,.12); }
-.tile { position:absolute; box-sizing:border-box; border-radius:8px; padding:6px 8px; overflow:hidden; cursor:grab; font-size:12px; }
-.tile.sel { outline:3px solid #5AA9F0; outline-offset:-1px; z-index:1; }
-.tile.bad { outline:3px solid #D93D42; }
-.tt { font-size:10px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tl { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tv { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.rs { position:absolute; right:0; bottom:0; width:14px; height:14px; cursor:nwse-resize;
-  background:linear-gradient(135deg, transparent 50%, rgba(127,127,127,.7) 50%); }
-.hint { font-size:12px; color:var(--secondary-text-color); margin-top:6px; }
-.tabs { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
-.form label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:var(--secondary-text-color); margin-bottom:10px; }
-.form label.chk { flex-direction:row; align-items:center; gap:8px; color:var(--primary-text-color); }
-.form input, .form select, .form textarea { width:100%; color:var(--primary-text-color); }
-.form input[type=checkbox] { width:auto; }
-.row4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
-.row3 { display:grid; grid-template-columns:2fr 1.3fr 1fr; gap:8px; }
-.form h3 { font-size:14px; margin:12px 0 6px; }
-.act { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
-.keyrow { display:grid; grid-template-columns:56px 1fr; gap:8px; align-items:start; }
-.keyrow span { font-size:13px; color:var(--secondary-text-color); padding-top:8px; }
-.btnrow { display:flex; gap:8px; margin:10px 0; flex-wrap:wrap; }
-.muted { font-size:12px; color:var(--secondary-text-color); }
+.pickbtn { display:flex; align-items:center; gap:8px; background:rgba(127,127,127,.15); color:inherit; border:0; border-radius:18px;
+  padding:6px 8px 6px 14px; font:inherit; font-size:15px; cursor:pointer; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--disabled-text-color, #999); flex:none; }
+.dot.on { background:var(--success-color, #43a047); }
+.unsaved { font-size:13px; opacity:.85; margin-right:4px; }
+#barbtns { display:flex; align-items:center; gap:6px; }
+.tbtn { display:flex; align-items:center; gap:6px; background:none; border:0; color:inherit; font:inherit; font-weight:500;
+  padding:8px 14px; border-radius:18px; cursor:pointer; }
+.tbtn:disabled { opacity:.4; cursor:default; }
+.tbtn.save:not(:disabled) { background:var(--primary-color); color:var(--text-primary-color, #fff); }
+:host([narrow]) .tbtn.save span { display:none; }
+.content { display:flex; gap:16px; padding:16px; align-items:flex-start; flex-wrap:wrap; box-sizing:border-box; }
+.col.main { flex:1 1 600px; min-width:0; }
+.col.side { flex:0 1 400px; min-width:300px; }
+:host([narrow]) .col.side { flex:1 1 100%; min-width:0; }
+.card { background:var(--ha-card-background, var(--card-background-color)); border-radius:var(--ha-card-border-radius, 12px);
+  border:1px solid var(--divider-color); box-shadow:var(--ha-card-box-shadow, none); padding:4px 16px 16px; }
+.card.empty { text-align:center; padding:48px 16px; flex:1; }
+.card.empty ha-icon { --mdc-icon-size:48px; color:var(--secondary-text-color); }
+.tabs { display:flex; gap:2px; border-bottom:1px solid var(--divider-color); margin:0 -16px 14px; padding:0 8px; overflow-x:auto; }
+.tab { display:flex; align-items:center; gap:6px; background:none; border:0; border-bottom:2px solid transparent; color:var(--secondary-text-color);
+  font:inherit; font-weight:500; font-size:14px; padding:12px 14px 10px; cursor:pointer; white-space:nowrap; }
+.tab.act { color:var(--primary-color); border-bottom-color:var(--primary-color); }
+.tab ha-icon { --mdc-icon-size:18px; }
+.preview { position:relative; width:100%; aspect-ratio:800/480; border-radius:8px; overflow:hidden; user-select:none; touch-action:none;
+  font-family:Inter, var(--ha-font-family-body, Roboto), sans-serif; }
+.cell { position:absolute; box-sizing:border-box; display:flex; align-items:center; justify-content:center; color:transparent; cursor:pointer; }
+.cell:hover { color:rgba(160,160,160,.9); background:rgba(127,127,127,.14); border-radius:6px; }
+.tile { position:absolute; box-sizing:border-box; padding:4px; cursor:grab; }
+.tin { position:relative; width:100%; height:100%; box-sizing:border-box; border-radius:8px; padding:8px 10px; overflow:hidden; }
+.tile.sel .tin { box-shadow:0 0 0 3px var(--primary-color); }
+.ticon { --mdc-icon-size:22px; }
+.txt { position:absolute; left:42px; right:8px; top:50%; transform:translateY(-50%); }
+.txt.big { left:10px; top:auto; bottom:10px; transform:none; }
+.tname { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tval { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.txt.big .tval { font-size:17px; font-weight:400; }
+.small { display:flex; align-items:center; justify-content:center; height:100%; }
+.small ha-icon { --mdc-icon-size:24px; }
+.status { display:flex; align-items:center; gap:10px; height:100%; }
+.stitle { font-size:18px; }
+.ssub { font-size:11px; opacity:.6; }
+.sclock { font-size:18px; }
+.heading { display:flex; align-items:center; height:100%; }
+.rs { position:absolute; right:0; bottom:0; width:18px; height:18px; border-radius:50%; background:var(--primary-color);
+  border:2px solid #fff; cursor:nwse-resize; box-sizing:border-box; z-index:2; }
+.ghost { position:absolute; box-sizing:border-box; border:2px dashed var(--primary-color); border-radius:8px;
+  background:rgba(3,169,244,.15); pointer-events:none; z-index:3; }
+.ghost.bad { border-color:var(--error-color, #db4437); background:rgba(219,68,55,.15); }
+.hint { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--secondary-text-color); margin-top:10px; }
+.hint ha-icon { --mdc-icon-size:16px; }
+.section { margin-bottom:8px; }
+.section h3 { font-size:14px; font-weight:500; margin:18px 0 6px; color:var(--primary-text-color); }
+.muted { font-size:12px; color:var(--secondary-text-color); margin:2px 0 8px; }
+.emptyside { text-align:center; color:var(--secondary-text-color); padding:24px 8px; }
+.emptyside ha-icon { --mdc-icon-size:40px; }
+.tilehead { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.tilehead > ha-icon { --mdc-icon-size:24px; color:var(--primary-color); }
+.ttitle { font-size:16px; font-weight:500; }
+.iconbtn { background:none; border:0; color:var(--secondary-text-color); padding:8px; border-radius:50%; cursor:pointer; display:flex; }
+.iconbtn:hover { background:rgba(127,127,127,.15); }
+.iconbtn.danger, .txtbtn.danger { color:var(--error-color, #db4437); }
+.btnrow { display:flex; gap:4px; margin-top:12px; flex-wrap:wrap; align-items:center; }
+.txtbtn { display:flex; align-items:center; gap:4px; background:none; border:0; color:var(--primary-color); font:inherit; font-weight:500;
+  font-size:14px; padding:8px 10px; border-radius:6px; cursor:pointer; }
+.txtbtn:disabled { opacity:.4; cursor:default; }
+.txtbtn:hover:not(:disabled) { background:rgba(127,127,127,.1); }
+.keys { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:8px 0 4px; }
+.keybtn { display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:1px solid var(--divider-color);
+  border-radius:10px; padding:10px 2px; color:var(--primary-text-color); font:inherit; font-size:12px; cursor:pointer; }
+.keybtn.act { border-color:var(--primary-color); background:rgba(3,169,244,.1); color:var(--primary-color); }
+.scrim { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:10; }
+.dlg { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:11; width:min(560px, 94vw); max-height:86vh; overflow:auto;
+  background:var(--mdc-theme-surface, var(--card-background-color)); border-radius:var(--ha-dialog-border-radius, 24px);
+  box-shadow:0 8px 32px rgba(0,0,0,.35); color:var(--primary-text-color); }
+.dlghead { display:flex; align-items:center; padding:16px 12px 0 24px; }
+.dlghead h2 { flex:1; font-size:22px; font-weight:400; margin:0; }
+.dlgbody { padding:8px 24px 24px; }
+.dlgbody h3 { font-size:14px; font-weight:500; margin:16px 0 2px; }
+.typegrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
+.typebtn { display:flex; flex-direction:column; align-items:center; gap:6px; padding:14px 6px; border:1px solid var(--divider-color);
+  border-radius:12px; background:none; color:var(--primary-text-color); font:inherit; font-size:13px; cursor:pointer; }
+.typebtn:hover { border-color:var(--primary-color); background:rgba(3,169,244,.08); }
+.typebtn ha-icon { --mdc-icon-size:28px; color:var(--primary-color); }
+.list { display:flex; flex-direction:column; gap:4px; }
+.listitem { display:flex; align-items:center; gap:14px; text-align:left; background:none; border:0; border-radius:10px; padding:10px 12px;
+  color:var(--primary-text-color); font:inherit; cursor:pointer; }
+.listitem:hover, .listitem.act { background:rgba(127,127,127,.12); }
+.listitem > div { flex:1; }
+.toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:12; max-width:min(640px, 92vw);
+  background:var(--card-background-color, #333); color:var(--primary-text-color); padding:14px 20px; border-radius:8px;
+  box-shadow:0 4px 16px rgba(0,0,0,.3); font-size:14px; border-left:4px solid var(--success-color, #43a047); }
+.toast.warn { border-left-color:var(--warning-color, #ffa600); }
+.fbform label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--secondary-text-color); margin-bottom:10px; }
+.fbform input, .fbform select, .fbform textarea { font:inherit; font-size:14px; padding:10px; border-radius:6px; border:1px solid var(--divider-color);
+  background:var(--card-background-color); color:var(--primary-text-color); }
 code { font-size:12px; }
 `;
 
-customElements.define("tsw-panel-editor", TswPanelEditor);
+if (!customElements.get("tsw-panel-editor")) customElements.define("tsw-panel-editor", TswPanelEditor);
