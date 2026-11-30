@@ -1,4 +1,5 @@
-// TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.3.0  2026-11-30
+// TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.3.1  2026-11-30
+// 0.3.1: Raster immer sichtbar, Vorschau nach Design System (Kachelaufbau je Groesse, Typografie, Icons)
 // Reines JavaScript ohne Build-Schritt. Nutzt HA-eigene Elemente (ha-form, Entity-/Icon-Auswahl,
 // ha-icon) fuer natives Aussehen; fehlen sie, greift ein einfacher Rueckfall.
 // Spricht ueber hass.callWS mit der Integration: tsw_panel/list, get_config, save_config.
@@ -43,8 +44,8 @@ const KEY_DEFAULTS = {
   down: { tap: { action: "page_next" }, hold: { action: "none" } },
 };
 const THEME = {
-  dark: { bg: "#0D1014", tile: "#1A1F26", text: "#ECEEF1", sub: "#9AA4B1", on: "#F5B83D", onText: "#1C1405", accent: "#5AA9F0", dis: "#13171C" },
-  light: { bg: "#E3E7EC", tile: "#FFFFFF", text: "#15181D", sub: "#56606C", on: "#F2AE1C", onText: "#1C1405", accent: "#1F6FBF", dis: "#EEF0F3" },
+  dark: { bg: "#0D1014", tile: "#1A1F26", text: "#ECEEF1", sub: "#9AA4B1", on: "#F5B83D", onText: "#1C1405", accent: "#5AA9F0", dis: "#13171C", track: "#2E3640", temp: "#F59E5B" },
+  light: { bg: "#E3E7EC", tile: "#FFFFFF", text: "#15181D", sub: "#56606C", on: "#F2AE1C", onText: "#1C1405", accent: "#1F6FBF", dis: "#EEF0F3", track: "#D5DAE0", temp: "#C2410C" },
 };
 const LABELS = {
   type: "Kacheltyp", entity: "Entity", entities: "Entities (nur aktive werden gezeigt)", page: "Zielseite",
@@ -247,6 +248,9 @@ class TswPanelEditor extends HTMLElement {
     pv.addEventListener("pointermove", (e) => this._move(e));
     pv.addEventListener("pointerup", (e) => this._up(e));
     pv.addEventListener("pointercancel", () => { this._drag = null; this._renderPreview(); });
+    this._ro?.disconnect();
+    this._ro = new ResizeObserver(() => pv.style.setProperty("--s", (pv.getBoundingClientRect().width || 800) / 800));
+    this._ro.observe(pv);
     this._renderTabs();
     this._renderPreview();
     this._renderSide();
@@ -305,44 +309,91 @@ class TswPanelEditor extends HTMLElement {
     if (!el || !this._pg) return;
     const th = THEME[this._cfg.theme === "light" ? "light" : "dark"];
     const { cols, rows } = this._grid;
-    el.style.background = th.bg;
-    el.style.color = th.text;
+    // Masse wie auf dem Geraet (800x480 dp), skaliert auf die Breite der Vorschau
+    el.style.setProperty("--s", (el.getBoundingClientRect().width || 800) / 800);
+    for (const [k, v] of Object.entries(th)) el.style.setProperty("--p-" + k, v);
     const pct = (v, n) => (v / n) * 100;
     let html = "";
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++)
-      if (this._free(x, y, 1, 1)) html += `<div class="cell" style="left:${pct(x, cols)}%;top:${pct(y, rows)}%;width:${pct(1, cols)}%;height:${pct(1, rows)}%"><ha-icon icon="mdi:plus"></ha-icon></div>`;
-    for (const t of this._pg.tiles) {
-      const w = this._w(t), st = this._hass?.states?.[t.entity];
-      const on = st && ["on", "open", "playing", "unlocked", "active"].includes(st.state) &&
-        ["light", "switch", "binary_sensor", "media", "lock", "timer", "group"].includes(t.type);
-      const unavail = st && st.state === "unavailable";
-      const link = t.type === "page_link", bare = ["status", "heading"].includes(t.type);
-      const bg = bare || link ? "transparent" : unavail ? th.dis : on ? th.on : th.tile;
-      const fg = on ? th.onText : th.text, sub = on ? th.onText : th.sub;
-      const icon = t.icon || st?.attributes?.icon || TYPE[t.type]?.icon || "mdi:help";
-      let name = t.label || st?.attributes?.friendly_name || "", value = this._stateText(st);
-      if (link) name = t.label || this._cfg.pages.find((p) => p.id === t.page)?.title || "Seite wählen";
-      const missing = !NO_ENTITY.includes(t.type) && !t.entity;
-      if (missing) { name = TYPE[t.type]?.name; value = "Entity wählen"; }
-      else if (t.entity && !st) value = "Entity nicht gefunden";
-      let body;
-      if (t.type === "status") {
-        const title = t.title === null ? "" : typeof t.title === "string" && t.title !== "page" ? t.title : this._pg.title;
-        body = `<div class="status"><span class="stitle">${esc(title)}</span><span class="grow"></span><span class="ssub">Mo, 30. Nov.</span><span class="sclock">12:34</span></div>`;
-      } else if (t.type === "heading") {
-        body = `<div class="heading" style="font-size:${t.h > 1 ? 20 : 15}px">${esc(t.label || "Überschrift")}</div>`;
-      } else if (w === 1 && t.h === 1) {
-        body = `<div class="small"><ha-icon icon="${esc(icon)}" style="color:${link ? th.accent : on ? fg : sub}"></ha-icon></div>`;
-      } else {
-        body = `<ha-icon class="ticon" icon="${esc(icon)}" style="color:${link ? th.accent : on ? fg : sub}"></ha-icon>
-          <div class="txt ${t.h > 1 ? "big" : ""}"><div class="tname">${esc(name)}</div>${link ? "" : `<div class="tval" style="color:${missing ? th.accent : sub}">${esc(value)}</div>`}</div>`;
-      }
-      html += `<div class="tile ${t.id === this._sel ? "sel" : ""} ${bare ? "bare" : ""}" data-id="${esc(t.id)}"
-        style="left:${pct(t.x, cols)}%;top:${pct(t.y, rows)}%;width:${pct(w, cols)}%;height:${pct(t.h, rows)}%">
-        <div class="tin" style="background:${bg};color:${fg};${link ? `outline:2px solid ${th.accent};outline-offset:-2px;` : ""}">${body}</div>
-        ${t.id === this._sel ? `<div class="rs" data-resize="${esc(t.id)}"></div>` : ""}</div>`;
-    }
+      html += `<div class="cell ${this._free(x, y, 1, 1) ? "free" : ""}" style="left:${pct(x, cols)}%;top:${pct(y, rows)}%;width:${pct(1, cols)}%;height:${pct(1, rows)}%"><div class="cin"><ha-icon icon="mdi:plus"></ha-icon></div></div>`;
+    for (const t of this._pg.tiles) html += this._tileHtml(t, th, cols, rows);
     el.innerHTML = html + `<div class="ghost" id="ghost" hidden></div>`;
+  }
+
+  _tileHtml(t, th, cols, rows) {
+    const pct = (v, n) => (v / n) * 100;
+    const w = this._w(t), h = t.h, st = this._hass?.states?.[t.entity];
+    const dom = (t.entity || "").split(".")[0];
+    const onStates = ["on", "open", "playing", "unlocked", "active", "heat", "triggered"];
+    const fills = ["light", "switch", "binary_sensor", "media", "lock", "timer", "group"];
+    const unavail = st && st.state === "unavailable";
+    const on = st && !unavail && onStates.includes(st.state) && fills.includes(t.type);
+    const alarm = t.type === "alarm" && st && !["disarmed", "unavailable"].includes(st.state);
+    const missing = !NO_ENTITY.includes(t.type) && !t.entity;
+    const cls = ["tile"];
+    if (t.id === this._sel) cls.push("sel");
+    if (on) cls.push("on"); else if (unavail) cls.push("dis"); else if (alarm) cls.push("alarm");
+    if (t.type === "page_link") cls.push("link");
+    if (t.type === "heading") cls.push("bare");
+    const icon = t.icon || st?.attributes?.icon || (dom === "binary_sensor" && st?.state === "on" ? "mdi:door-open" : TYPE[t.type]?.icon) || "mdi:help";
+    const acc = { sensor: st?.attributes?.device_class === "temperature" ? "var(--p-temp,#F59E5B)" : st?.attributes?.device_class === "humidity" ? "#4FC3E8" : "",
+      climate: "#F59E5B", button: "#A78BFA", media: "#2DD4BF", weather: "#F5C451", alarm: "#4CC38A" }[t.type] || "";
+    const name = t.type === "page_link" ? (t.label || this._cfg.pages.find((p) => p.id === t.page)?.title || "Seite wählen")
+      : missing ? TYPE[t.type]?.name : (t.label || st?.attributes?.friendly_name || t.entity || "");
+    let val = missing ? "Entity wählen" : t.entity && !st ? "nicht gefunden" : unavail ? (w === 1 && h === 1 ? "n. v." : "Nicht verfügbar") : this._fmt(t, st);
+    const ic = (px, color) => `<ha-icon class="ic" icon="${esc(icon)}" style="--px:${px};${color ? "color:" + color : ""}"></ha-icon>`;
+    const chev = `<ha-icon class="ic chev" icon="mdi:chevron-right" style="--px:20"></ha-icon>`;
+    let body;
+    if (t.type === "status") {
+      const title = t.title === null ? "" : typeof t.title === "string" && t.title !== "page" ? t.title : this._pg.title;
+      const n = this._cfg.pages.length;
+      const dots = n > 1 ? `<div class="dots">${this._cfg.pages.map((p, i) => `<span class="${i === this._page ? "act" : ""}"></span>`).join("")}</div>` : "";
+      body = w === 1 ? `<div class="f-value c">12:34</div>` : w < 4
+        ? `<div class="f-value">12:34</div><div class="f-body">Mo, 30. Nov</div>`
+        : `<div class="scol"><div class="f-title">${esc(title)}</div>${dots}</div><div class="srow"><span class="f-value">12:34</span><span class="f-body">Mo, 30. Nov</span></div><div></div>`;
+      body = `<div class="status ${w >= 4 ? "wide" : ""}">${body}</div>`;
+    } else if (t.type === "heading") {
+      body = `<div class="${h > 1 ? "f-value" : "f-title"} hd">${esc(t.label || "Überschrift")}</div>`;
+    } else if (w === 1 && h === 1) {
+      const txt = t.type === "page_link" ? name : ["sensor", "climate", "binary_sensor", "cover", "timer", "alarm", "lock"].includes(t.type) ? val : name;
+      body = `<div class="k1">${t.type === "page_link" ? `<div class="r">${ic(22)}${chev}</div>` : ic(22, acc)}<div class="${["sensor", "climate"].includes(t.type) ? "f-title" : "f-label"} el">${esc(txt)}</div></div>`;
+    } else if (h === 1) {
+      body = `<div class="k2">${ic(26, acc)}<div class="col"><div class="f-label el">${esc(name)}</div>${t.type === "page_link" ? "" : `<div class="f-body el sub">${esc(val)}</div>`}</div>${t.type === "page_link" ? chev : ""}</div>`;
+    } else {
+      const slider = t.type === "light" && st ? `<div class="sl"><div style="width:${on ? Math.round((st.attributes?.brightness || 255) / 2.55) : 0}%"></div></div>` : "";
+      const btns = t.type === "cover" ? `<div class="btns"><span><ha-icon icon="mdi:arrow-up"></ha-icon></span><span><ha-icon icon="mdi:stop"></ha-icon></span><span><ha-icon icon="mdi:arrow-down"></ha-icon></span></div>`
+        : t.type === "climate" ? `<div class="btns cl"><span><ha-icon icon="mdi:minus"></ha-icon></span><b class="f-value">${esc(this._num(st?.attributes?.temperature))}°</b><span><ha-icon icon="mdi:plus"></ha-icon></span></div>` : "";
+      const big = (t.type === "sensor" || t.type === "weather") ? `<div class="${st && !unavail ? "f-xl" : "f-title"} el">${esc(val)}</div>` : "";
+      body = `<div class="k4"><div class="r">${ic(28, acc)}${t.type === "page_link" ? chev : big ? "" : `<span class="f-title el">${esc(t.type === "climate" ? val : ["light", "switch", "binary_sensor", "lock", "media", "timer", "group", "alarm"].includes(t.type) ? val : "")}</span>`}</div>
+        <div>${big}<div class="${big ? "f-body sub" : "f-title"} el">${esc(name)}</div>${!big && ["cover", "sensor"].includes(t.type) ? "" : ""}${t.type === "cover" ? `<div class="f-body sub">${esc(val)}</div>` : ""}</div>${slider}${btns}</div>`;
+    }
+    return `<div class="${cls.join(" ")}" data-id="${esc(t.id)}" style="left:${pct(t.x, cols)}%;top:${pct(t.y, rows)}%;width:${pct(w, cols)}%;height:${pct(h, rows)}%">
+      <div class="tin">${body}</div>${t.id === this._sel ? `<div class="rs" data-resize="${esc(t.id)}"></div>` : ""}</div>`;
+  }
+
+  _num(v, d = 1) {
+    if (v === undefined || v === null || isNaN(+v)) return "–";
+    return (+v).toFixed(d).replace(".", ",");
+  }
+
+  // Zustand wie auf dem Panel: deutsch, "21,5°", "48 %"
+  _fmt(t, st) {
+    if (!st) return "";
+    const a = st.attributes || {}, s = st.state;
+    const words = { on: "An", off: "Aus", open: "Offen", closed: "Zu", locked: "Verriegelt", unlocked: "Entriegelt",
+      playing: "Spielt", paused: "Pause", idle: "Bereit", active: "Läuft", disarmed: "Unscharf", heat: "Heizen", auto: "Auto" };
+    if (t.type === "light" && s === "on" && a.brightness) return Math.round(a.brightness / 2.55) + " %";
+    if (t.type === "cover" && a.current_position !== undefined) return a.current_position + " %";
+    if (t.type === "climate") return this._num(a.current_temperature) + "°";
+    if (t.type === "weather") return this._num(a.temperature, 0) + "°";
+    if (t.type === "media" && a.media_title) return a.media_title;
+    if (t.type === "binary_sensor" && ["door", "window", "opening", "garage_door"].includes(a.device_class)) return s === "on" ? "Offen" : "Zu";
+    if (!isNaN(parseFloat(s)) && isFinite(s)) {
+      const u = a.unit_of_measurement || "";
+      const n = s.includes(".") ? this._num(s, 1) : s;
+      return u === "°C" || u === "°F" ? n + "°" : n + (u ? " " + u : "");
+    }
+    return words[s] || s;
   }
 
   _cellAt(e) {
@@ -777,25 +828,54 @@ ha-icon { --mdc-icon-size:20px; display:inline-flex; }
 .tab.act { color:var(--primary-color); border-bottom-color:var(--primary-color); }
 .tab ha-icon { --mdc-icon-size:18px; }
 .preview { position:relative; width:100%; aspect-ratio:800/480; border-radius:8px; overflow:hidden; user-select:none; touch-action:none;
-  font-family:Inter, var(--ha-font-family-body, Roboto), sans-serif; }
-.cell { position:absolute; box-sizing:border-box; display:flex; align-items:center; justify-content:center; color:transparent; cursor:pointer; }
-.cell:hover { color:rgba(160,160,160,.9); background:rgba(127,127,127,.14); border-radius:6px; }
-.tile { position:absolute; box-sizing:border-box; padding:4px; cursor:grab; }
-.tin { position:relative; width:100%; height:100%; box-sizing:border-box; border-radius:8px; padding:8px 10px; overflow:hidden; }
-.tile.sel .tin { box-shadow:0 0 0 3px var(--primary-color); }
-.ticon { --mdc-icon-size:22px; }
-.txt { position:absolute; left:42px; right:8px; top:50%; transform:translateY(-50%); }
-.txt.big { left:10px; top:auto; bottom:10px; transform:none; }
-.tname { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tval { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.txt.big .tval { font-size:17px; font-weight:400; }
-.small { display:flex; align-items:center; justify-content:center; height:100%; }
-.small ha-icon { --mdc-icon-size:24px; }
-.status { display:flex; align-items:center; gap:10px; height:100%; }
-.stitle { font-size:18px; }
-.ssub { font-size:11px; opacity:.6; }
-.sclock { font-size:18px; }
-.heading { display:flex; align-items:center; height:100%; }
+  font-family:Inter, var(--ha-font-family-body, Roboto), sans-serif; background:var(--p-bg); color:var(--p-text); --s:1; }
+.cell { position:absolute; box-sizing:border-box; padding:calc(var(--s)*4px); }
+.cin { width:100%; height:100%; box-sizing:border-box; border-radius:calc(var(--s)*10px); border:1px dashed color-mix(in srgb, var(--p-sub) 35%, transparent);
+  display:flex; align-items:center; justify-content:center; color:transparent; }
+.cell.free { cursor:pointer; }
+.cell.free:hover .cin { color:var(--p-sub); background:color-mix(in srgb, var(--p-sub) 14%, transparent); border-style:solid; }
+.cell:not(.free) .cin { border-color:transparent; }
+.tile { position:absolute; box-sizing:border-box; padding:calc(var(--s)*4px); cursor:grab; }
+.tin { position:relative; width:100%; height:100%; box-sizing:border-box; border-radius:calc(var(--s)*10px); overflow:hidden;
+  padding:calc(var(--s)*10px) calc(var(--s)*12px); background:var(--p-tile); color:var(--p-text); --sub:var(--p-sub); }
+.tile.on .tin { background:var(--p-on); color:var(--p-onText); --sub:var(--p-onText); }
+.tile.dis .tin { background:var(--p-dis); color:#636C78; --sub:#636C78; }
+.tile.alarm .tin { background:#D93D42; color:#fff; --sub:#fff; }
+.tile.link .tin { background:transparent; box-shadow:inset 0 0 0 calc(var(--s)*2px) var(--p-accent); }
+.tile.link .ic { color:var(--p-accent); }
+.tile.bare .tin { background:transparent; }
+.tile.sel .tin { outline:3px solid var(--primary-color); outline-offset:1px; }
+.ic { --mdc-icon-size:calc(var(--s)*var(--px)*1px); color:var(--sub); flex:none; }
+.tile.on .ic, .tile.dis .ic, .tile.alarm .ic { color:inherit !important; }
+.f-xl { font-size:calc(var(--s)*48px); line-height:1; font-weight:600; }
+.f-value { font-size:calc(var(--s)*28px); line-height:1.2; font-weight:600; }
+.f-title { font-size:calc(var(--s)*20px); line-height:1.3; font-weight:600; }
+.f-label { font-size:calc(var(--s)*16px); line-height:1.35; font-weight:600; }
+.f-body { font-size:calc(var(--s)*16px); line-height:1.35; font-weight:400; }
+.sub { color:var(--sub); }
+.el { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.c { text-align:center; }
+.k1, .k4 { display:flex; flex-direction:column; justify-content:space-between; height:100%; }
+.k2 { display:flex; align-items:center; gap:calc(var(--s)*10px); height:100%; }
+.col { display:flex; flex-direction:column; min-width:0; flex:1; }
+.r { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+.sl { height:calc(var(--s)*14px); border-radius:999px; background:var(--p-track,#2E3640); overflow:hidden; }
+.tile.on .sl { background:#C99630; }
+.sl > div { height:100%; border-radius:999px; background:var(--p-onText); }
+.btns { display:flex; gap:calc(var(--s)*8px); }
+.btns span { flex:1; height:calc(var(--s)*52px); border-radius:calc(var(--s)*8px); background:color-mix(in srgb, var(--p-text) 10%, transparent);
+  display:flex; align-items:center; justify-content:center; }
+.btns ha-icon { --mdc-icon-size:calc(var(--s)*24px); }
+.btns.cl { align-items:center; } .btns.cl span { flex:0 0 calc(var(--s)*52px); } .btns.cl b { flex:1; text-align:center; }
+.status { display:flex; align-items:center; height:100%; gap:calc(var(--s)*12px); }
+.status.wide { justify-content:space-between; padding:0 calc(var(--s)*4px); }
+.scol { display:flex; flex-direction:column; gap:calc(var(--s)*6px); }
+.srow { display:flex; align-items:baseline; gap:calc(var(--s)*12px); }
+.srow .f-body { color:var(--sub); }
+.dots { display:flex; gap:calc(var(--s)*6px); }
+.dots span { width:calc(var(--s)*6px); height:calc(var(--s)*6px); border-radius:999px; background:var(--p-track,#2E3640); }
+.dots span.act { width:calc(var(--s)*18px); background:var(--p-accent); }
+.hd { display:flex; align-items:center; height:100%; border-bottom:1px solid var(--p-track,#2E3640); }
 .rs { position:absolute; right:0; bottom:0; width:18px; height:18px; border-radius:50%; background:var(--primary-color);
   border:2px solid #fff; cursor:nwse-resize; box-sizing:border-box; z-index:2; }
 .ghost { position:absolute; box-sizing:border-box; border:2px dashed var(--primary-color); border-radius:8px;

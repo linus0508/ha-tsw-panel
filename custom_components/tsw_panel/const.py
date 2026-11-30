@@ -1,6 +1,6 @@
-"""TSW Panel - Konstanten.  v0.3.0 2026-11-30"""
+"""TSW Panel - Konstanten.  v0.3.1 2026-11-30"""
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN
