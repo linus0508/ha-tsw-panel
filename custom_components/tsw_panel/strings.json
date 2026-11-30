@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "TSW Panel",
+        "description": "Set up the wall panel integration. Panels register themselves afterwards."
+      }
+    },
+    "abort": { "already_configured": "TSW Panel is already configured." }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "TSW Panel",
+        "description": "Integration für Wandpanels einrichten. Die Panels melden sich danach selbst an."
+      }
+    },
+    "abort": { "already_configured": "TSW Panel ist bereits eingerichtet." }
+  }
+}
