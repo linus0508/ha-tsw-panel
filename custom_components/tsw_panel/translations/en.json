@@ -6,6 +6,21 @@
         "description": "Set up the wall panel integration. Panels register themselves afterwards."
       }
     },
-    "abort": { "already_configured": "TSW Panel is already configured." }
+    "abort": {
+      "already_configured": "TSW Panel is already configured."
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "tap": "\"{subtype}\" key pressed",
+      "hold": "\"{subtype}\" key held"
+    },
+    "trigger_subtype": {
+      "power": "Power",
+      "home": "Home",
+      "light": "Light",
+      "up": "Arrow up",
+      "down": "Arrow down"
+    }
   }
 }

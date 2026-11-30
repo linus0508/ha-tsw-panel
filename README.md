@@ -5,8 +5,8 @@ zuerst für umgebaute Crestron TSW-750/752. Die Panels sprechen direkt per
 Home-Assistant-WebSocket-API; Layouts werden pro Panel in Home Assistant
 gepflegt und live auf das Panel übertragen.
 
-> **Status: 0.0.1 – Grundgerüst.** Installation und Einrichtung funktionieren,
-> Funktionen folgen (siehe Roadmap).
+> **Status: 0.1.0** – Panels melden sich an, bekommen ihr Layout und schicken
+> Tastendrücke. Editor und Geräte-Entities folgen (siehe Roadmap).
 
 ## Installation (HACS)
 1. HACS → ⋮ → *Benutzerdefinierte Repositories* → URL dieses Repos, Typ **Integration**.
@@ -14,11 +14,29 @@ gepflegt und live auf das Panel übertragen.
 3. Einstellungen → Geräte & Dienste → *Integration hinzufügen* → „TSW Panel“.
 
 ## Roadmap
-- [ ] WebSocket-API: `tsw_panel/register`, `subscribe`, `report`, `key`, `get_config`, `save_config`
-- [ ] Speicher der Layouts je Panel (`.storage/tsw_panel`), Validierung (Raster, Kacheltypen)
-- [ ] Jedes Panel als Gerät: Online, Hintergrundbeleuchtung, aktuelle Seite, Neu laden, Firmware/IP
-- [ ] Event `tsw_panel_key` + Gerätetrigger für die Soft-Keys
+- [x] WebSocket-API für Panels und Editor (siehe unten)
+- [x] Speicher der Layouts je Panel (`.storage/tsw_panel`), Prüfung (Raster, Überlappung, Kacheltypen, Aktionen)
+- [x] Jedes Panel als Gerät, Standard-Layout beim ersten Kontakt
+- [x] Event `tsw_panel_key` + Gerätetrigger „Taste X kurz/lang“
+- [ ] Geräte-Entities: Online, Hintergrundbeleuchtung, aktuelle Seite, Neu laden, Firmware/IP
 - [ ] Editor als Seitenleisten-Panel (Raster-Editor, Entity-Picker, Layout kopieren)
+
+## WebSocket-API
+| Befehl | Wer | Zweck |
+|---|---|---|
+| `tsw_panel/register` `{panel_id, hostname?, fw?, ip?, profile?}` | Panel | Gerät anlegen/aktualisieren |
+| `tsw_panel/subscribe` `{panel_id}` | Panel | Ergebnis, dann Events `{event:"config", config, entities}` und `{event:"command", cmd, …}` |
+| `tsw_panel/report` `{panel_id, screen?, brightness?, page?, rev?}` | Panel | Zustand melden |
+| `tsw_panel/key` `{panel_id, key, press}` | Panel | Event `tsw_panel_key` (`key`: power/home/light/up/down, `press`: tap/hold) |
+| `tsw_panel/list` | Admin | alle Panels mit Status |
+| `tsw_panel/get_config` / `save_config` `{panel_id, config}` | Admin | Layout lesen / prüfen + speichern (erhöht `rev`, schiebt live ans Panel) |
+| `tsw_panel/command` `{panel_id, cmd, …}` | Admin | `reload`, `screen_on`, `screen_off`, `page`, `brightness` |
+| `tsw_panel/remove` `{panel_id}` | Admin | Panel samt Layout löschen |
+
+Panels brauchen keinen Admin-Benutzer. Empfohlen: je Panel ein eigener HA-Benutzer mit Long-Lived-Token.
+
+## Tests
+`python3 -m unittest discover -s tests` (Layout-Prüfung, ohne Home Assistant)
 
 ## Lizenz
 MIT, siehe `LICENSE`.

@@ -6,6 +6,21 @@
         "description": "Integration für Wandpanels einrichten. Die Panels melden sich danach selbst an."
       }
     },
-    "abort": { "already_configured": "TSW Panel ist bereits eingerichtet." }
+    "abort": {
+      "already_configured": "TSW Panel ist bereits eingerichtet."
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "tap": "Taste „{subtype}“ kurz gedrückt",
+      "hold": "Taste „{subtype}“ lang gedrückt"
+    },
+    "trigger_subtype": {
+      "power": "Power",
+      "home": "Home",
+      "light": "Licht",
+      "up": "Pfeil hoch",
+      "down": "Pfeil runter"
+    }
   }
 }

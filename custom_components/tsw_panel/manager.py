@@ -1,0 +1,161 @@
+"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.1.0 2026-11-30"""
+from __future__ import annotations
+
+import copy
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN, STORAGE_KEY, STORAGE_VERSION
+from .layout import default_config, grid_from_profile, validate
+
+_LOGGER = logging.getLogger(__name__)
+
+SIGNAL_UPDATE = f"{DOMAIN}_update"   # Dispatcher: (panel_id)
+
+
+def mac_of(panel_id: str) -> str | None:
+    """panel_id = MAC ohne Trenner (12 Hex-Zeichen) -> aa:bb:cc:dd:ee:ff."""
+    if len(panel_id) == 12 and all(c in "0123456789abcdef" for c in panel_id):
+        return ":".join(panel_id[i:i + 2] for i in range(0, 12, 2))
+    return None
+
+
+class PanelManager:
+    """Haelt Layouts (persistent) und Laufzeitzustand (Abos, Reports) aller Panels."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self._store: Store[dict] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self.panels: dict[str, dict] = {}            # pid -> {"config", "meta"}
+        self.state: dict[str, dict] = {}             # pid -> letzter Report + online
+        self._subs: dict[str, set[Callable[[dict], None]]] = {}
+
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        self.panels = data.get("panels", {})
+        for pid, p in self.panels.items():
+            self._device(pid, p["meta"])
+
+    @callback
+    def _save(self) -> None:
+        self._store.async_delay_save(lambda: {"panels": self.panels}, 2)
+
+    @callback
+    def _device(self, pid: str, meta: dict) -> dr.DeviceEntry:
+        mac = mac_of(pid)
+        prof = meta.get("profile") or {}
+        return dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=self.entry.entry_id,
+            identifiers={(DOMAIN, pid)},
+            connections={(dr.CONNECTION_NETWORK_MAC, mac)} if mac else set(),
+            manufacturer="TSW Panel",
+            model=prof.get("id") or "Wandpanel",
+            name=meta.get("name") or f"TSW-Panel {pid}",
+            sw_version=meta.get("fw"),
+        )
+
+    def device_id(self, pid: str) -> str | None:
+        dev = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, pid)})
+        return dev.id if dev else None
+
+    def pid_of_device(self, device_id: str) -> str | None:
+        dev = dr.async_get(self.hass).async_get(device_id)
+        if dev:
+            for dom, ident in dev.identifiers:
+                if dom == DOMAIN:
+                    return ident
+        return None
+
+    # ---- Panel -> HA -------------------------------------------------------
+    @callback
+    def register(self, pid: str, info: dict) -> dict:
+        """Panel meldet sich an; legt bei Erstkontakt Geraet + Standard-Layout an."""
+        p = self.panels.get(pid)
+        now = dt_util.utcnow().isoformat()
+        if p is None:
+            name = f"TSW-Panel {pid}"
+            grid = grid_from_profile(info.get("profile"))
+            p = {"config": default_config(pid, name, grid),
+                 "meta": {"name": name, "first_seen": now}}
+            self.panels[pid] = p
+            _LOGGER.info("Neues Panel %s angelegt (Raster %sx%s)", pid, grid["cols"], grid["rows"])
+        meta = p["meta"]
+        for k in ("hostname", "fw", "ip", "profile"):
+            if k in info:
+                meta[k] = info[k]
+        meta["last_seen"] = now
+        self._device(pid, meta)
+        self._save()
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE, pid)
+        return p
+
+    @callback
+    def subscribe(self, pid: str, send: Callable[[dict], None]) -> Callable[[], None]:
+        self._subs.setdefault(pid, set()).add(send)
+        self.state.setdefault(pid, {})["online"] = True
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE, pid)
+
+        @callback
+        def unsub() -> None:
+            s = self._subs.get(pid, set())
+            s.discard(send)
+            if not s:
+                self.state.setdefault(pid, {})["online"] = False
+                async_dispatcher_send(self.hass, SIGNAL_UPDATE, pid)
+        return unsub
+
+    def online(self, pid: str) -> bool:
+        return bool(self._subs.get(pid))
+
+    @callback
+    def report(self, pid: str, data: dict) -> None:
+        st = self.state.setdefault(pid, {})
+        st.update({k: v for k, v in data.items() if k != "panel_id"})
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE, pid)
+
+    # ---- Editor -> HA ------------------------------------------------------
+    @callback
+    def save_config(self, pid: str, cfg: dict) -> tuple[int | None, list[str]]:
+        """Prueft und speichert; erhoeht rev; schiebt die Konfig an das Panel."""
+        if pid not in self.panels:
+            return None, [f"Panel {pid} unbekannt"]
+        cfg = copy.deepcopy(cfg)
+        cfg.setdefault("panel", {})["id"] = pid
+        cfg.setdefault("grid", self.panels[pid]["config"].get("grid"))
+        errors = validate(cfg)
+        if errors:
+            return None, errors
+        cfg["rev"] = int(self.panels[pid]["config"].get("rev", 0)) + 1
+        self.panels[pid]["config"] = cfg
+        name = cfg["panel"].get("name")
+        if name:
+            self.panels[pid]["meta"]["name"] = name
+            dev = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, pid)})
+            if dev:
+                dr.async_get(self.hass).async_update_device(dev.id, name=name)
+        self._save()
+        self.push(pid, {"event": "config", "config": cfg})
+        return cfg["rev"], []
+
+    @callback
+    def push(self, pid: str, msg: dict) -> int:
+        """Nachricht an alle Abos des Panels; Rueckgabe: Anzahl Empfaenger."""
+        subs = list(self._subs.get(pid, ()))
+        for send in subs:
+            send(msg)
+        return len(subs)
+
+    @callback
+    def remove(self, pid: str) -> None:
+        self.panels.pop(pid, None)
+        self.state.pop(pid, None)
+        self._save()
