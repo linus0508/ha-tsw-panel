@@ -1,26 +1,37 @@
 """TSW Panel - Wandpanels (Crestron TSW-750/752 u. a.) mit eigener Firmware.
 
+v0.2.0 2026-11-30 - Layout-Editor als Seitenleisten-Eintrag "Wandpanels" (nur Admin).
 v0.1.0 2026-11-30 - Speicher der Layouts je Panel, WebSocket-API fuer Panels und
 Editor, jedes Panel als Geraet, Soft-Key-Event `tsw_panel_key` + Geraetetrigger.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from . import websocket
-from .const import DOMAIN
+from .const import DOMAIN, VERSION
 from .manager import PanelManager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+STATIC_URL = "/tsw_panel_static"
+PANEL_URL = "tsw-panel"
+
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """WebSocket-Befehle einmalig registrieren."""
+    """WebSocket-Befehle und statische Dateien einmalig registrieren."""
     hass.data.setdefault(DOMAIN, {})
     websocket.async_register(hass)
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), cache_headers=False)
+    ])
     return True
 
 
@@ -28,10 +39,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     mgr = PanelManager(hass, entry)
     await mgr.async_load()
     hass.data.setdefault(DOMAIN, {})["manager"] = mgr
+    await panel_custom.async_register_panel(
+        hass,
+        webcomponent_name="tsw-panel-editor",
+        frontend_url_path=PANEL_URL,
+        module_url=f"{STATIC_URL}/editor.js?v={VERSION}",
+        sidebar_title="Wandpanels",
+        sidebar_icon="mdi:tablet-dashboard",
+        require_admin=True,
+        config={},
+    )
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    frontend.async_remove_panel(hass, PANEL_URL)
     hass.data.get(DOMAIN, {}).pop("manager", None)
     return True
 
