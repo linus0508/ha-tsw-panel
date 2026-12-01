@@ -34,6 +34,15 @@ class T(unittest.TestCase):
         c = L.default_config("001122334455", "Flur", {"cols": 8, "rows": 6})
         self.assertEqual(L.validate(c), [])
 
+    def test_softkey_toggle_detail(self):          # 0.8.0: Licht-Taste als Lichtschalter
+        c = self.base()
+        c["softkeys"]["light"] = {"tap": {"action": "toggle", "entity": "light.flur"},
+                                  "hold": {"action": "detail", "entity": "light.flur"}}
+        self.assertEqual(L.validate(c), [])
+        self.assertIn("light.flur", L.entities_of(c))
+        c["softkeys"]["light"]["hold"] = {"action": "detail"}
+        self.assertEqual(len(L.validate(c)), 1)
+
     def test_tint(self):
         c = self.base()
         c["pages"][0]["tiles"].append({"id": "s1", "type": "sensor", "entity": "sensor.a", "x": 0, "y": 5, "w": 1, "h": 1, "tint": "temp"})

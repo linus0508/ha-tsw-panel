@@ -1,4 +1,5 @@
 // TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.6.0  2026-12-01
+// 0.8.0: Aktionen "Gerät umschalten"/"Geräteseite öffnen"; Tasten → Licht: Feld "Lichtschalter" (kurz = umschalten, lang = Lampen-Seite)
 // 0.7.3: Vorschau Statusleiste wie Panel – ohne Werte Uhr rechts, Wert-Icons nach device_class (nicht immer Thermometer)
 // 0.7.2: Kamera "Bild aktualisieren alle" ab 1 s (Panel-Image >= 1.6)
 // 0.6.1: Felder "Nachkommastellen" + "Einheit" (Kachel, Statuswert, Schonerwert) – leer = Einheit aus HA; Vorschau wie Panel (Statuswerte mit Einheit, Name in 1×1, Kamerabild); Kamera frei ab 2×2, Standard nach Seitenverhältnis
@@ -60,7 +61,7 @@ const ACTIONS = [
   ["", "Standard"], ["none", "Nichts"], ["screen_toggle", "Bildschirm an/aus"], ["screen_off", "Bildschirm aus"],
   ["home", "Startseite"], ["page", "Seite öffnen"], ["page_prev", "Vorherige Seite"],
   ["page_next", "Nächste Seite"], ["info", "Infoseite"], ["service", "Aktion ausführen"],
-  ["reload", "Panel neu laden"],
+  ["reload", "Panel neu laden"], ["toggle", "Gerät umschalten"], ["detail", "Geräteseite öffnen"],
 ];
 const KEYS = [["power", "Power", "mdi:power"], ["home", "Home", "mdi:home"], ["light", "Licht", "mdi:lightbulb-outline"],
   ["up", "Pfeil hoch", "mdi:arrow-up"], ["down", "Pfeil runter", "mdi:arrow-down"]];
@@ -86,6 +87,7 @@ const LABELS = {
   show_date: "Datum anzeigen", slot1: "Wert 1", slot1_icon: "Icon Wert 1",
   slot1_suffix: "Zusatz Wert 1 (z. B. außen)", slot2: "Wert 2", slot2_icon: "Icon Wert 2",
   slot2_suffix: "Zusatz Wert 2", alerts: "Meldungen (erscheinen nur, wenn aktiv)",
+  switch_entity: "Gerät", entity: "Gerät",
   short_name: "Kurzname für kleine Kacheln (leer = Beschriftung)", refresh: "Bild aktualisieren alle (s)",
   unit: "Einheit (leer = aus HA, z. B. W)", decimals: "Nachkommastellen (leer = automatisch)",
   slot1_dec: "Nachkommastellen Wert 1", slot2_dec: "Nachkommastellen Wert 2", slot1_unit: "Einheit Wert 1 (leer = aus HA)", slot2_unit: "Einheit Wert 2 (leer = aus HA)",
@@ -624,17 +626,19 @@ class TswPanelEditor extends HTMLElement {
   _actionSchema(a, allowDefault) {
     const s = [{ name: "action", selector: sel(allowDefault ? ACTIONS : ACTIONS.slice(1)) }];
     if (a?.action === "page") s.push({ name: "page", selector: sel(this._cfg.pages.map((p) => [p.id, p.title])) });
+    if (a?.action === "toggle" || a?.action === "detail") s.push({ name: "entity", selector: { entity: {} } });
     if (a?.action === "service") s.push({ name: "service", selector: { text: {} } }, { name: "entity_id", selector: { entity: {} } },
       { name: "data", selector: { object: {} } });
     return s;
   }
   _actionData(a) {
-    return { action: a?.action || "", page: a?.page, service: a?.service, entity_id: a?.target?.entity_id, data: a?.data };
+    return { action: a?.action || "", page: a?.page, entity: a?.entity, service: a?.service, entity_id: a?.target?.entity_id, data: a?.data };
   }
   _actionFrom(v) {
     if (!v.action) return null;
     const a = { action: v.action };
     if (v.action === "page") a.page = v.page || this._cfg.pages[0].id;
+    if ((v.action === "toggle" || v.action === "detail") && v.entity) a.entity = v.entity;
     if (v.action === "service") {
       a.service = (v.service || "").trim();
       if (v.entity_id) a.target = { entity_id: v.entity_id };
@@ -914,6 +918,18 @@ class TswPanelEditor extends HTMLElement {
     keys.querySelectorAll("[data-key]").forEach((b) => b.addEventListener("click", () => { this._keySel = b.dataset.key; this._renderSide(); }));
     const k = this._keySel;
     sk[k] = sk[k] || clone(KEY_DEFAULTS[k]);
+    if (k === "light") {      // 0.8.0: Lichtschalter-Ersatz – Geraet waehlen = kurz umschalten, lang Geraeteseite (nur Lampe)
+      const curE = sk.light.tap?.action === "toggle" ? sk.light.tap.entity : "";
+      this._section(host, "Lichtschalter", this._form([{ name: "switch_entity",
+        selector: { entity: { domain: ["light", "switch", "input_boolean", "fan"] } } }], { switch_entity: curE }, (v) => {
+        const e = v.switch_entity;
+        if (e) {
+          sk.light.tap = { action: "toggle", entity: e };
+          sk.light.hold = e.startsWith("light.") ? { action: "detail", entity: e } : { action: "none" };
+        } else if (sk.light.tap?.action === "toggle") { sk.light.tap = { action: "none" }; sk.light.hold = { action: "none" }; }
+        this._changed(); this._renderSide();
+      }), "Kurz drücken schaltet das Gerät um, lang drücken öffnet die Lampen-Seite (nur bei Lampen). Unten frei belegbar.");
+    }
     this._actionSection(host, "Kurz drücken", () => sk[k].tap, false, "", (a) => { sk[k].tap = a || { action: "none" }; });
     this._actionSection(host, "Lang drücken (0,8 s)", () => sk[k].hold, false, "", (a) => { sk[k].hold = a || { action: "none" }; });
   }

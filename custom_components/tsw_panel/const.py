@@ -1,6 +1,6 @@
-"""TSW Panel - Konstanten.  v0.7.3 2026-12-02 (Editor-Vorschau Statusleiste wie Panel; 0.7.2: Kamera refresh ab 1 s; 0.7.1: OTA-Status im report erlaubt; 0.7.0: Farbschema-Select, OTA; 0.6.1: Kamera frei ab 2x2; 0.6.0: Design v1.3 erlaubte Groessen, camera)"""
+"""TSW Panel - Konstanten.  v0.8.0 2026-12-02 (Aktionen toggle/detail fuer Licht-Taste; 0.7.3: Editor-Vorschau Statusleiste wie Panel; 0.7.2: Kamera refresh ab 1 s; 0.7.1: OTA-Status im report erlaubt; 0.7.0: Farbschema-Select, OTA; 0.6.1: Kamera frei ab 2x2; 0.6.0: Design v1.3 erlaubte Groessen, camera)"""
 
-VERSION = "0.7.3"
+VERSION = "0.8.0"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN
@@ -22,6 +22,7 @@ PRESSES = ["tap", "hold"]
 ACTIONS = [
     "none", "screen_toggle", "screen_off", "home", "page", "page_prev",
     "page_next", "info", "service", "reload",
+    "toggle", "detail",          # 0.8.0: Geraet umschalten / Geraeteseite (Licht-Taste als Lichtschalter, Panel-Image >= 1.7)
 ]
 
 TILE_TYPES = [

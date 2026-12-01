@@ -107,6 +107,8 @@ def _check_action(a: Any, where: str, page_ids: set, err: list) -> None:
         return
     if a["action"] == "page" and a.get("page") not in page_ids:
         err.append(f"{where}: Seite '{a.get('page')}' gibt es nicht")
+    if a["action"] in ("toggle", "detail") and not (isinstance(a.get("entity"), str) and "." in a["entity"]):
+        err.append(f"{where}: {a['action']} braucht entity")
     if a["action"] == "service":
         svc = a.get("service")
         if not isinstance(svc, str) or svc.count(".") != 1:
@@ -262,6 +264,12 @@ def entities_of(cfg: dict) -> list[str]:
                 add(e)
             for s in t.get("slots", []) or []:
                 add(s.get("entity") if isinstance(s, dict) else None)
+            for press in ("tap", "hold"):                # Aktionen mit Geraet (toggle/detail) brauchen dessen Zustand
+                add((t.get(press) or {}).get("entity") if isinstance(t.get(press), dict) else None)
+    for v in (cfg.get("softkeys") or {}).values():
+        for press in ("tap", "hold"):
+            a = v.get(press) if isinstance(v, dict) else None
+            add(a.get("entity") if isinstance(a, dict) else None)
     ss = cfg.get("screensaver", {}) or {}
     for s in ss.get("slots", []) or []:
         add(s.get("entity") if isinstance(s, dict) else None)
