@@ -1,4 +1,5 @@
 // TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.6.0  2026-12-01
+// 0.7.3: Vorschau Statusleiste wie Panel – ohne Werte Uhr rechts, Wert-Icons nach device_class (nicht immer Thermometer)
 // 0.7.2: Kamera "Bild aktualisieren alle" ab 1 s (Panel-Image >= 1.6)
 // 0.6.1: Felder "Nachkommastellen" + "Einheit" (Kachel, Statuswert, Schonerwert) – leer = Einheit aus HA; Vorschau wie Panel (Statuswerte mit Einheit, Name in 1×1, Kamerabild); Kamera frei ab 2×2, Standard nach Seitenverhältnis
 // 0.6.0: Design v1.3 – Groessen nur wie gezeichnet (8.7), short_name (8.2), Statuswerte (8.6), Hinweistexte (8.10), Kamera (8.5)
@@ -393,12 +394,16 @@ class TswPanelEditor extends HTMLElement {
       const slots = ((w >= this._grid.cols && h === 1) || (w === 4 && h === 2)) ? (t.slots || []).map((sl) => {
         const sst = this._hass?.states?.[sl.entity];
         const v = sst ? (sst.state === "unavailable" ? "–" : this._fmt({ type: "sensor", unit: sl.unit, decimals: sl.decimals }, sst)) : "–";
-        const si = sl.icon || sst?.attributes?.icon || "mdi:thermometer";
-        return `<span class="sv"><ha-icon class="ic" icon="${esc(si)}" style="--px:22;color:var(--p-temp)"></ha-icon><b>${esc(v)}</b>${sl.suffix ? `<span class="sub">${esc(sl.suffix)}</span>` : ""}</span>`;
+        // Icon + Farbe wie Panel (icons.c icon_default "sensor", ui_kachel.inc xk_status_slot)
+        const dc = sst?.attributes?.device_class;
+        const si = sl.icon || sst?.attributes?.icon || ("mdi:" + ({ temperature: "thermometer", humidity: "water-percent", power: "flash-outline",
+          energy: "flash-outline", illuminance: "brightness-5", battery: "battery-outline", co2: "molecule-co2", carbon_dioxide: "molecule-co2" }[dc] || "eye-outline"));
+        const sc = dc === "humidity" ? "#4FC3E8" : "var(--p-temp,#F59E5B)";
+        return `<span class="sv"><ha-icon class="ic" icon="${esc(si)}" style="--px:22;color:${sc}"></ha-icon><b>${esc(v)}</b>${sl.suffix ? `<span class="sub">${esc(sl.suffix)}</span>` : ""}</span>`;
       }).join("") : "";
       body = w === 1 ? `<div class="f-value c">12:34</div>` : w < 4
         ? `<div class="f-value">12:34</div><div class="f-body">Mo, 30. Nov</div>`
-        : `<div class="scol"><div class="f-title">${esc(title)}</div>${dots}</div><div class="srow"><span class="f-value">12:34</span><span class="f-body">Mo, 30. Nov</span></div><div class="svals">${slots}</div>`;
+        : `<div class="scol"><div class="f-title">${esc(title)}</div>${dots}</div><div class="srow"><span class="f-value">12:34</span><span class="f-body">Mo, 30. Nov</span></div>${slots ? `<div class="svals">${slots}</div>` : ""}`;   // ohne Werte: Uhr rechts (wie Panel)
       body = `<div class="status ${w >= 4 ? "wide" : ""}">${body}</div>`;
     } else if (t.type === "camera") {
       const pic = st?.attributes?.entity_picture;

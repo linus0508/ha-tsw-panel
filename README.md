@@ -32,6 +32,7 @@ gepflegt und live auf das Panel übertragen.
   im HA-Konfigordner legen → Gerät → Installieren. Panel prüft SHA256, schreibt den freien Slot (A/B) und fällt
   automatisch zurück, wenn der neue Stand Home Assistant nicht binnen 5 min erreicht. Download nur über `http`.
 - [x] Ab 0.7.2: Kamera-Kachel „Bild aktualisieren alle“ ab 1 s (Panel-Image ≥ 1.6, ältere Panels nehmen 2 s)
+- [x] Ab 0.7.3: Editor-Vorschau der Statusleiste wie am Panel (ohne Werte rückt die Uhr nach rechts, Wert-Icons nach Gerätetyp)
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor
