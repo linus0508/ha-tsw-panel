@@ -1,4 +1,5 @@
-// TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.3.1  2026-11-30
+// TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.4.0  2026-12-01
+// 0.4.0: Akzentfarbe "tint" je Kachel (Token aus tokens.json v2), Vorschau zeigt sie
 // 0.3.1: Raster immer sichtbar, Vorschau nach Design System (Kachelaufbau je Groesse, Typografie, Icons)
 // Reines JavaScript ohne Build-Schritt. Nutzt HA-eigene Elemente (ha-form, Entity-/Icon-Auswahl,
 // ha-icon) fuer natives Aussehen; fehlen sie, greift ein einfacher Rueckfall.
@@ -50,7 +51,7 @@ const THEME = {
 const LABELS = {
   type: "Kacheltyp", entity: "Entity", entities: "Entities (nur aktive werden gezeigt)", page: "Zielseite",
   title_mode: "Titel", title_text: "Eigener Titel", label: "Beschriftung (leer = Name aus HA)",
-  icon: "Icon (leer = Icon aus HA)",
+  icon: "Icon (leer = Icon aus HA)", tint: "Akzentfarbe Icon",
   action: "Aktion", service: "Dienst, z. B. light.toggle", entity_id: "Ziel-Entity", data: "Daten (optional)",
   ptitle: "Seitenname", start: "Startseite (Home-Taste)",
   name: "Name des Panels", theme: "Farbschema", brightness: "Helligkeit", dim_brightness: "Helligkeit gedimmt",
@@ -59,6 +60,12 @@ const LABELS = {
   slot1_suffix: "Zusatz Wert 1 (z. B. außen)", slot2: "Wert 2", slot2_icon: "Icon Wert 2",
   slot2_suffix: "Zusatz Wert 2", alerts: "Meldungen (erscheinen nur, wenn aktiv)",
 };
+
+// Akzentfarben (tokens.json v2): [Token, Bezeichnung, dunkel, hell]
+const TINTS = [["temp", "Temperatur (orange)", "#F59E5B", "#C2410C"], ["hum", "Feuchte (blau)", "#4FC3E8", "#0E7490"],
+  ["sun", "Sonne (gelb)", "#F5C451", "#B7791F"], ["ok", "OK (grün)", "#4CC38A", "#18794E"], ["violet", "Violett", "#A78BFA", "#6D28D9"],
+  ["rose", "Rosa", "#F472B6", "#BE185D"], ["teal", "Türkis", "#2DD4BF", "#0F766E"], ["red", "Rot", "#F87171", "#B91C1C"],
+  ["accent", "Akzent (blau)", "#5AA9F0", "#1F6FBF"]];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -336,7 +343,8 @@ class TswPanelEditor extends HTMLElement {
     if (t.type === "page_link") cls.push("link");
     if (t.type === "heading") cls.push("bare");
     const icon = t.icon || st?.attributes?.icon || (dom === "binary_sensor" && st?.state === "on" ? "mdi:door-open" : TYPE[t.type]?.icon) || "mdi:help";
-    const acc = { sensor: st?.attributes?.device_class === "temperature" ? "var(--p-temp,#F59E5B)" : st?.attributes?.device_class === "humidity" ? "#4FC3E8" : "",
+    const tint = TINTS.find(([k]) => k === t.tint);
+    const acc = tint ? tint[this._cfg.theme === "light" ? 3 : 2] : { sensor: st?.attributes?.device_class === "temperature" ? "var(--p-temp,#F59E5B)" : st?.attributes?.device_class === "humidity" ? "#4FC3E8" : "",
       climate: "#F59E5B", button: "#A78BFA", media: "#2DD4BF", weather: "#F5C451", alarm: "#4CC38A" }[t.type] || "";
     const name = t.type === "page_link" ? (t.label || this._cfg.pages.find((p) => p.id === t.page)?.title || "Seite wählen")
       : missing ? TYPE[t.type]?.name : (t.label || st?.attributes?.friendly_name || t.entity || "");
@@ -669,8 +677,10 @@ class TswPanelEditor extends HTMLElement {
       if (custom) schema.push({ name: "title_text", selector: { text: {} } });
     } else schema.push({ name: "label", selector: { text: {} } });
     if (!["status", "heading"].includes(t.type)) schema.push({ name: "icon", selector: { icon: {} } });
+    if (!["status", "heading", "page_link"].includes(t.type))
+      schema.push({ name: "tint", selector: sel([["", "Standard"], ...TINTS.map(([k, n]) => [k, n])]) });
     const data = {
-      type: t.type, entity: t.entity, entities: t.entities || [], page: t.page, label: t.label, icon: t.icon,
+      type: t.type, entity: t.entity, entities: t.entities || [], page: t.page, label: t.label, icon: t.icon, tint: t.tint || "",
       title_mode: t.title === null ? "none" : custom ? "custom" : "page", title_text: custom ? t.title : "",
     };
     this._section(host, "", this._form(schema, data, (v) => {
@@ -683,7 +693,7 @@ class TswPanelEditor extends HTMLElement {
         if (v.type === "page_link" && !t.page) t.page = c.pages.find((p) => p !== this._pg)?.id || c.pages[0].id;
         this._changed(true); return;
       }
-      for (const k of ["entity", "page", "label", "icon"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
+      for (const k of ["entity", "page", "label", "icon", "tint"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
       if (t.type === "alerts") t.entities = v.entities || [];
       if (t.type === "status") {
         const before = t.title === null ? "none" : typeof t.title === "string" && t.title !== "page" ? "custom" : "page";

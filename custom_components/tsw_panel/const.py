@@ -1,6 +1,6 @@
-"""TSW Panel - Konstanten.  v0.3.1 2026-11-30"""
+"""TSW Panel - Konstanten.  v0.4.0 2026-12-01"""
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN
@@ -46,3 +46,6 @@ DEFAULT_SOFTKEYS = {
 }
 
 DEFAULT_DISPLAY = {"brightness": 180, "dim_brightness": 20, "dim_after_s": 60, "off_after_s": 600}
+
+# Akzentfarbe einer Kachel ("tint", Token-Name aus tokens.json v2) - Icon in Ruhe
+TINTS = ["temp", "hum", "sun", "ok", "violet", "rose", "teal", "red", "accent"]

@@ -1,4 +1,4 @@
-"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.2.1 2026-11-30"""
+"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.4.0 2026-12-01 (SIGNAL_NEW fuer Geraete-Entities)"""
 from __future__ import annotations
 
 import copy
@@ -19,6 +19,7 @@ from .layout import default_config, grid_from_profile, validate
 _LOGGER = logging.getLogger(__name__)
 
 SIGNAL_UPDATE = f"{DOMAIN}_update"   # Dispatcher: (panel_id)
+SIGNAL_NEW = f"{DOMAIN}_new"         # Dispatcher: (panel_id) - Panel erstmals angelegt -> Entities
 
 
 def mac_of(panel_id: str) -> str | None:
@@ -90,6 +91,9 @@ class PanelManager:
                  "meta": {"name": name, "first_seen": now}}
             self.panels[pid] = p
             _LOGGER.info("Neues Panel %s angelegt (Raster %sx%s)", pid, grid["cols"], grid["rows"])
+            new = True
+        else:
+            new = False
         meta = p["meta"]
         for k in ("hostname", "fw", "ip", "profile"):
             if k in info:
@@ -97,6 +101,8 @@ class PanelManager:
         meta["last_seen"] = now
         self._device(pid, meta)
         self._save()
+        if new:
+            async_dispatcher_send(self.hass, SIGNAL_NEW, pid)
         async_dispatcher_send(self.hass, SIGNAL_UPDATE, pid)
         return p
 
@@ -151,6 +157,7 @@ class PanelManager:
                 dr.async_get(self.hass).async_update_device(self._dev[pid], name=name)
         self._save()
         n = self.push(pid, {"event": "config", "config": cfg})
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE, pid)      # z. B. Seitenliste des select
         _LOGGER.info("Layout %s rev %s gespeichert, an %d Verbindung(en) gesendet", pid, cfg["rev"], n)
         return cfg["rev"], [], n
 

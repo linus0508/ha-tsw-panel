@@ -22,5 +22,38 @@
       "up": "Pfeil hoch",
       "down": "Pfeil runter"
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "light": {
+      "backlight": {
+        "name": "Hintergrundbeleuchtung"
+      }
+    },
+    "select": {
+      "page": {
+        "name": "Seite"
+      }
+    },
+    "button": {
+      "reload": {
+        "name": "Neu laden"
+      },
+      "reboot": {
+        "name": "Neustart"
+      }
+    },
+    "sensor": {
+      "firmware": {
+        "name": "Firmware"
+      },
+      "ip": {
+        "name": "IP-Adresse"
+      }
+    }
   }
 }

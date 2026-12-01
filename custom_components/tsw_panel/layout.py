@@ -1,4 +1,4 @@
-"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.1.0 2026-11-30
+"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.4.0 2026-12-01 (tint)
 
 Reines Python ohne Home-Assistant-Importe (direkt testbar, siehe tests/).
 """
@@ -10,7 +10,7 @@ from typing import Any
 
 from .const import (
     ACTIONS, DEFAULT_DISPLAY, DEFAULT_SOFTKEYS, KEYS, MAX_ENTITIES, MAX_PAGES,
-    MAX_TILES_PER_PAGE, PRESSES, SCHEMA_VERSION, TILE_MIN_SIZE, TILE_TYPES,
+    MAX_TILES_PER_PAGE, PRESSES, SCHEMA_VERSION, TILE_MIN_SIZE, TILE_TYPES, TINTS,
 )
 
 DEFAULT_GRID = {"cols": 8, "rows": 6}
@@ -139,6 +139,8 @@ def validate(cfg: Any) -> list[str]:
                 else:
                     continue
                 break
+            if "tint" in t and t["tint"] not in TINTS:
+                err.append(f"{where}: Farbe '{t['tint']}' unbekannt")
             if typ == "page_link" and t.get("page") not in page_ids:
                 err.append(f"{where}: Seite '{t.get('page')}' gibt es nicht")
             for press in PRESSES:

@@ -1,5 +1,7 @@
 """TSW Panel - Wandpanels (Crestron TSW-750/752 u. a.) mit eigener Firmware.
 
+v0.4.0 2026-12-01 - Geraete-Entities je Panel (Online, Hintergrundbeleuchtung, Seite, Neu laden/Neustart, Firmware/IP).
+
 v0.3.0 2026-11-30 - Editor neu (HA-Formulare), Rueckmeldung Zustellung, Selbstheilung rev, Geraete-ID ohne veraltete API.
 v0.2.0 2026-11-30 - Layout-Editor als Seitenleisten-Eintrag "Wandpanels" (nur Admin).
 v0.1.0 2026-11-30 - Speicher der Layouts je Panel, WebSocket-API fuer Panels und
@@ -12,6 +14,7 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
@@ -21,6 +24,8 @@ from .const import DOMAIN, VERSION
 from .manager import PanelManager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.LIGHT, Platform.SELECT, Platform.SENSOR]
 
 STATIC_URL = "/tsw_panel_static"
 PANEL_URL = "tsw-panel"
@@ -50,10 +55,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         require_admin=True,
         config={},
     )
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     frontend.async_remove_panel(hass, PANEL_URL)
     hass.data.get(DOMAIN, {}).pop("manager", None)
     return True

@@ -34,6 +34,13 @@ class T(unittest.TestCase):
         c = L.default_config("00107f90e5ec", "Flur", {"cols": 8, "rows": 6})
         self.assertEqual(L.validate(c), [])
 
+    def test_tint(self):
+        c = self.base()
+        c["pages"][0]["tiles"].append({"id": "s1", "type": "sensor", "entity": "sensor.a", "x": 0, "y": 5, "w": 1, "h": 1, "tint": "temp"})
+        self.assertEqual(L.validate(c), [])
+        c["pages"][0]["tiles"][-1]["tint"] = "lila"
+        self.assertTrue(any("Farbe" in e for e in L.validate(c)))
+
     def base(self):
         c = L.default_config("p", "P", {"cols": 8, "rows": 6})
         c["pages"].append({"id": "licht", "title": "Licht", "tiles": []})

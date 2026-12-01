@@ -18,14 +18,15 @@ gepflegt und live auf das Panel übertragen.
 - [x] Speicher der Layouts je Panel (`.storage/tsw_panel`), Prüfung (Raster, Überlappung, Kacheltypen, Aktionen)
 - [x] Jedes Panel als Gerät, Standard-Layout beim ersten Kontakt
 - [x] Event `tsw_panel_key` + Gerätetrigger „Taste X kurz/lang“
-- [ ] Geräte-Entities: Online, Hintergrundbeleuchtung, aktuelle Seite, Neu laden, Firmware/IP
+- [x] Geräte-Entities je Panel (ab 0.4.0): `binary_sensor` Online · `light` Hintergrundbeleuchtung (an/aus, Helligkeit) ·
+  `select` aktuelle Seite · `button` Neu laden (Oberfläche) und Neustart (Panel) · `sensor` Firmware und IP-Adresse
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor
 Seitenleiste → **Wandpanels** (nur Administratoren). Panel oben auswählen (Punkt = verbunden), dann:
 - freies Feld antippen → Kacheltyp wählen; Kachel ziehen = verschieben; Punkt unten rechts ziehen = Größe
   (kein Überlappen möglich, roter Rahmen = kein Platz); Entf = Kachel löschen
-- rechts: **Kachel** (Typ, Entity, Beschriftung, Icon, Tippen/Halten), **Seite**, **Tasten**, **Panel** (Name, Farbschema,
+- rechts: **Kachel** (Typ, Entity, Beschriftung, Icon, Akzentfarbe, Tippen/Halten), **Seite**, **Tasten**, **Panel** (Name, Farbschema,
   Helligkeit, Bildschirmschoner)
 - **Speichern** prüft das Layout und schickt es sofort an das Panel; ist das Panel offline, übernimmt es das Layout beim
   nächsten Verbinden
