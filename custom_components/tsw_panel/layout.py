@@ -1,4 +1,4 @@
-"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.4.0 2026-12-01 (tint)
+"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.5.0 2026-12-01 (preset_temps, descriptions, Kalenderfarben; Design v1.2)
 
 Reines Python ohne Home-Assistant-Importe (direkt testbar, siehe tests/).
 """
@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import math
+from collections.abc import Callable
 from typing import Any
 
 from .const import (
@@ -141,6 +142,15 @@ def validate(cfg: Any) -> list[str]:
                 break
             if "tint" in t and t["tint"] not in TINTS:
                 err.append(f"{where}: Farbe '{t['tint']}' unbekannt")
+            pt = t.get("preset_temps")
+            if pt is not None and not (isinstance(pt, dict) and all(
+                    isinstance(k, str) and isinstance(v, (int, float)) and not isinstance(v, bool) and 5 <= v <= 35
+                    for k, v in pt.items())):
+                err.append(f"{where}: preset_temps muss {{Voreinstellung: Temperatur 5-35}} sein")
+            ds = t.get("descriptions")
+            if ds is not None and not (isinstance(ds, dict) and all(
+                    isinstance(k, str) and isinstance(v, str) and len(v) <= 64 for k, v in ds.items())):
+                err.append(f"{where}: descriptions muss {{Option: Text bis 64 Zeichen}} sein")
             if typ == "page_link" and t.get("page") not in page_ids:
                 err.append(f"{where}: Seite '{t.get('page')}' gibt es nicht")
             for press in PRESSES:
@@ -187,3 +197,20 @@ def entities_of(cfg: dict) -> list[str]:
     for e in ss.get("alerts", []) or []:
         add(e)
     return ids
+
+
+def with_calendar_colors(cfg: dict, color_of: Callable[[str], str | None]) -> dict:
+    """Kopie fuer das Panel: Kalender-Kacheln bekommen "colors" {entity: "#RRGGBB"} aus HA (Design v1.2 Nr. 17).
+    Gespeichert wird das Layout ohne diese Angabe (eine Quelle = HA)."""
+    out = copy.deepcopy(cfg)
+    for p in out.get("pages", []):
+        for t in p.get("tiles", []) if isinstance(p, dict) else []:
+            if not isinstance(t, dict) or t.get("type") != "calendar":
+                continue
+            ids = [e for e in (t.get("entities") or [t.get("entity")]) if isinstance(e, str)]
+            cols = {e: c for e in ids if (c := color_of(e))}
+            if cols:
+                t["colors"] = cols
+            else:
+                t.pop("colors", None)
+    return out

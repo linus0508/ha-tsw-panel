@@ -1,4 +1,4 @@
-"""TSW Panel - WebSocket-API.  v0.2.1 2026-11-30
+"""TSW Panel - WebSocket-API.  v0.5.0 2026-12-01 (Kalenderfarben aus der Entity-Registry)
 
 Panel -> HA:  tsw_panel/register, tsw_panel/subscribe, tsw_panel/report, tsw_panel/key
 Editor -> HA: tsw_panel/list, tsw_panel/get_config, tsw_panel/save_config,
@@ -13,11 +13,19 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, EVENT_KEY, KEYS, PRESSES
-from .layout import entities_of
+from .layout import entities_of, with_calendar_colors
 
 PANEL_ID = vol.All(str, vol.Match(re.compile(r"^[a-z0-9_-]{1,32}$")))
+
+
+def calendar_color(hass: HomeAssistant, entity_id: str) -> str | None:
+    """Kalenderfarbe aus der Entity-Registry (HA >= 2026.2: options["calendar"]["color"] = "#RRGGBB")."""
+    ent = er.async_get(hass).async_get(entity_id)
+    col = ent.options.get("calendar", {}).get("color") if ent else None
+    return col if isinstance(col, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", col) else None
 
 
 def _mgr(hass: HomeAssistant, connection, msg) -> Any:
@@ -72,7 +80,8 @@ def ws_subscribe(hass, connection, msg):
     @callback
     def send(data: dict) -> None:
         if data.get("event") == "config":
-            data = {**data, "entities": entities_of(data["config"])}
+            data = {**data, "config": with_calendar_colors(data["config"], lambda e: calendar_color(hass, e)),
+                    "entities": entities_of(data["config"])}
         connection.send_message(websocket_api.event_message(msg["id"], data))
 
     connection.subscriptions[msg["id"]] = mgr.subscribe(pid, send)

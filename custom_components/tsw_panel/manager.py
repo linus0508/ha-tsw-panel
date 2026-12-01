@@ -1,4 +1,4 @@
-"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.4.0 2026-12-01 (SIGNAL_NEW fuer Geraete-Entities)"""
+"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.5.0 2026-12-01 (Kalenderfarbe geaendert -> Layout neu senden)"""
 from __future__ import annotations
 
 import copy
@@ -9,12 +9,13 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, STORAGE_KEY, STORAGE_VERSION
-from .layout import default_config, grid_from_profile, validate
+from .layout import default_config, entities_of, grid_from_profile, validate
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +47,19 @@ class PanelManager:
         self.panels = data.get("panels", {})
         for pid, p in self.panels.items():
             self._device(pid, p["meta"])
+        self.entry.async_on_unload(
+            self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_updated))
+
+    @callback
+    def _registry_updated(self, event) -> None:
+        """Kalenderfarbe in HA geaendert (Entity-Optionen) -> betroffenen Panels das Layout erneut senden."""
+        d = event.data
+        eid = d.get("entity_id", "")
+        if d.get("action") != "update" or not eid.startswith("calendar.") or "options" not in d.get("changes", {}):
+            return
+        for pid, p in self.panels.items():
+            if eid in entities_of(p["config"]):
+                self.push(pid, {"event": "config", "config": p["config"]})
 
     @callback
     def _save(self) -> None:

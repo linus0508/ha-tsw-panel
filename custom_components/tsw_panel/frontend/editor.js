@@ -1,4 +1,5 @@
 // TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.4.0  2026-12-01
+// 0.5.0: Felder preset_temps (Klima) und descriptions (Auswahl), Design v1.2
 // 0.4.0: Akzentfarbe "tint" je Kachel (Token aus tokens.json v2), Vorschau zeigt sie
 // 0.3.1: Raster immer sichtbar, Vorschau nach Design System (Kachelaufbau je Groesse, Typografie, Icons)
 // Reines JavaScript ohne Build-Schritt. Nutzt HA-eigene Elemente (ha-form, Entity-/Icon-Auswahl,
@@ -704,6 +705,26 @@ class TswPanelEditor extends HTMLElement {
       }
       this._changed();
     }));
+    // 0.5.0 (Design v1.2 Nr. 12/18): optionale Zusatzangaben fuer die Detailseiten
+    const st = t.entity ? this._hass?.states?.[t.entity] : null;
+    const extra = (field, list, mk, title, sub) => {
+      if (!list?.length) return;
+      const cur = t[field] || {};
+      const schema = list.map((k) => ({ name: `x_${k}`, label: k, selector: mk() }));
+      const data = Object.fromEntries(list.map((k) => [`x_${k}`, cur[k] ?? ""]));
+      this._section(host, title, this._form(schema, data, (v) => {
+        const out = {};
+        for (const k of list) { const x = v[`x_${k}`]; if (x !== "" && x !== undefined && x !== null) out[k] = x; }
+        if (Object.keys(out).length) t[field] = out; else delete t[field];
+        this._changed();
+      }), sub);
+    };
+    if (t.type === "climate")
+      extra("preset_temps", st?.attributes?.preset_modes, () => ({ number: { min: 5, max: 35, step: 0.5, mode: "box", unit_of_measurement: "°C" } }),
+        "Temperatur je Voreinstellung", "Optional – erscheint im Klima-Detail hinter der Voreinstellung.");
+    if (t.type === "select")
+      extra("descriptions", st?.attributes?.options, () => ({ text: {} }),
+        "Beschreibung je Option", "Optional – Zeile unter der Option im Auswahl-Detail.");
     const hint = { light: "Standard: Tippen schaltet, Halten öffnet die Lichtseite.",
       cover: "Standard: Tippen und Halten öffnen die Rolloseite.", climate: "Standard: Tippen und Halten öffnen die Klimaseite.",
       button: "Standard: Tippen löst die Szene bzw. das Skript aus.", switch: "Standard: Tippen schaltet." }[t.type];
@@ -764,7 +785,7 @@ function fallbackForm(schema, data, onChange, hass) {
   const val = { ...data };
   for (const s of schema.flatMap((x) => (x.type === "grid" ? x.schema : [x]))) {
     const lab = document.createElement("label");
-    lab.textContent = LABELS[s.name] ?? s.name;
+    lab.textContent = LABELS[s.name] ?? s.label ?? s.name;
     const sl = s.selector || {};
     let inp;
     if (sl.select) {
@@ -777,7 +798,7 @@ function fallbackForm(schema, data, onChange, hass) {
       inp = document.createElement("textarea"); inp.value = val[s.name] ? JSON.stringify(val[s.name]) : "";
     } else {
       inp = document.createElement("input");
-      if (sl.number) { inp.type = "number"; inp.min = sl.number.min; inp.max = sl.number.max; }
+      if (sl.number) { inp.type = "number"; inp.min = sl.number.min; inp.max = sl.number.max; inp.step = sl.number.step ?? 1; }
       inp.value = Array.isArray(val[s.name]) ? val[s.name].join(", ") : val[s.name] ?? "";
       if (sl.entity) {
         const id = "dl" + Math.random().toString(36).slice(2);
@@ -791,7 +812,7 @@ function fallbackForm(schema, data, onChange, hass) {
     }
     inp.addEventListener("change", () => {
       let v = sl.boolean ? inp.checked : inp.value;
-      if (sl.number) v = parseInt(v, 10) || 0;
+      if (sl.number) { const n = parseFloat(String(v).replace(",", ".")); v = isNaN(n) ? (s.name.startsWith("x_") ? "" : 0) : n; }  // x_: optional, leer erlaubt
       if (sl.entity?.multiple) v = String(v).split(/[\s,]+/).filter(Boolean);
       if (sl.object) { try { v = v ? JSON.parse(v) : undefined; } catch (e) { v = undefined; } }
       val[s.name] = v;

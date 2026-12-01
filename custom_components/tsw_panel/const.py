@@ -1,6 +1,6 @@
 """TSW Panel - Konstanten.  v0.4.0 2026-12-01"""
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN

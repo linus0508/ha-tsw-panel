@@ -1,4 +1,4 @@
-"""Tests fuer layout.py ohne Home Assistant.  v0.1.0 2026-11-30
+"""Tests fuer layout.py ohne Home Assistant.  v0.5.0 2026-12-01 (preset_temps, descriptions, Kalenderfarben)
 Aufruf: python3 -m unittest discover -s tests
 """
 import copy
@@ -85,6 +85,29 @@ class T(unittest.TestCase):
         ]
         c["screensaver"]["alerts"] = ["binary_sensor.tuer"]
         self.assertEqual(L.entities_of(c), ["light.a", "binary_sensor.f", "sensor.t", "binary_sensor.tuer"])
+
+    def test_extra_fields(self):           # Design v1.2 Nr. 12/18
+        c = self.base(); c["pages"][1]["tiles"].append(
+            {"id": "k", "type": "climate", "entity": "climate.b", "x": 0, "y": 2, "w": 2, "h": 2,
+             "preset_temps": {"comfort": 22, "eco": 19.5}})
+        self.assertEqual(L.validate(c), [])
+        c["pages"][1]["tiles"][-1]["preset_temps"] = {"comfort": "warm"}
+        self.assertTrue(L.validate(c))
+        c = self.base(); c["pages"][1]["tiles"].append(
+            {"id": "s", "type": "select", "entity": "input_select.h", "x": 0, "y": 2, "w": 2, "h": 1,
+             "descriptions": {"Komfort": "22 °C tagsüber"}})
+        self.assertEqual(L.validate(c), [])
+        c["pages"][1]["tiles"][-1]["descriptions"] = {"Komfort": 22}
+        self.assertTrue(L.validate(c))
+
+    def test_calendar_colors(self):        # Design v1.2 Nr. 17
+        c = self.base(); c["pages"][1]["tiles"].append(
+            {"id": "c", "type": "calendar", "entities": ["calendar.a", "calendar.b"], "x": 0, "y": 2, "w": 2, "h": 1})
+        out = L.with_calendar_colors(c, lambda e: "#112233" if e == "calendar.a" else None)
+        self.assertEqual(out["pages"][1]["tiles"][-1]["colors"], {"calendar.a": "#112233"})
+        self.assertNotIn("colors", c["pages"][1]["tiles"][-1])          # Original unveraendert
+        out = L.with_calendar_colors(c, lambda e: None)
+        self.assertNotIn("colors", out["pages"][1]["tiles"][-1])
 
     def test_garbage(self):
         self.assertTrue(L.validate(None))

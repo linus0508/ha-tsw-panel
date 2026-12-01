@@ -20,13 +20,15 @@ gepflegt und live auf das Panel übertragen.
 - [x] Event `tsw_panel_key` + Gerätetrigger „Taste X kurz/lang“
 - [x] Geräte-Entities je Panel (ab 0.4.0): `binary_sensor` Online · `light` Hintergrundbeleuchtung (an/aus, Helligkeit) ·
   `select` aktuelle Seite · `button` Neu laden (Oberfläche) und Neustart (Panel) · `sensor` Firmware und IP-Adresse
+- [x] Ab 0.5.0: Kalenderfarben aus Home Assistant (Entitätseinstellungen des Kalenders, HA ≥ 2026.2) gehen automatisch ans Panel;
+  Editor-Felder „Temperatur je Voreinstellung“ (Klima) und „Beschreibung je Option“ (Auswahl)
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor
 Seitenleiste → **Wandpanels** (nur Administratoren). Panel oben auswählen (Punkt = verbunden), dann:
 - freies Feld antippen → Kacheltyp wählen; Kachel ziehen = verschieben; Punkt unten rechts ziehen = Größe
   (kein Überlappen möglich, roter Rahmen = kein Platz); Entf = Kachel löschen
-- rechts: **Kachel** (Typ, Entity, Beschriftung, Icon, Akzentfarbe, Tippen/Halten), **Seite**, **Tasten**, **Panel** (Name, Farbschema,
+- rechts: **Kachel** (Typ, Entity, Beschriftung, Icon, Akzentfarbe, bei Klima/Auswahl Zusatzangaben, Tippen/Halten), **Seite**, **Tasten**, **Panel** (Name, Farbschema,
   Helligkeit, Bildschirmschoner)
 - **Speichern** prüft das Layout und schickt es sofort an das Panel; ist das Panel offline, übernimmt es das Layout beim
   nächsten Verbinden
