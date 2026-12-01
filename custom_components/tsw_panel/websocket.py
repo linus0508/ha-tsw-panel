@@ -96,6 +96,7 @@ def ws_subscribe(hass, connection, msg):
     vol.Optional("brightness"): vol.All(int, vol.Range(0, 255)),
     vol.Optional("page"): str,
     vol.Optional("rev"): int,
+    vol.Optional("ota"): vol.All(str, vol.Length(max=200)),     # 0.7.1: OTA-Status vom Panel (tsw-ota)
 })
 @callback
 def ws_report(hass, connection, msg):
