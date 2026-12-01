@@ -218,8 +218,8 @@ def validate(cfg: Any) -> list[str]:
                 if not str(t.get("entity", "")).startswith("camera."):
                     err.append(f"{where}: camera braucht eine camera.*-Entity")
                 rf = t.get("refresh", 5)
-                if not (_is_int(rf) and 2 <= rf <= 60):
-                    err.append(f"{where}: refresh muss 2-60 s sein")
+                if not (_is_int(rf) and 1 <= rf <= 60):          # 0.7.2: ab 1 s (Panel-Image >= 1.6)
+                    err.append(f"{where}: refresh muss 1-60 s sein")
             if typ == "page_link" and t.get("page") not in page_ids:
                 err.append(f"{where}: Seite '{t.get('page')}' gibt es nicht")
             for press in PRESSES:

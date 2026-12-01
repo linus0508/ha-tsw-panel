@@ -1,4 +1,5 @@
 // TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.6.0  2026-12-01
+// 0.7.2: Kamera "Bild aktualisieren alle" ab 1 s (Panel-Image >= 1.6)
 // 0.6.1: Felder "Nachkommastellen" + "Einheit" (Kachel, Statuswert, Schonerwert) – leer = Einheit aus HA; Vorschau wie Panel (Statuswerte mit Einheit, Name in 1×1, Kamerabild); Kamera frei ab 2×2, Standard nach Seitenverhältnis
 // 0.6.0: Design v1.3 – Groessen nur wie gezeichnet (8.7), short_name (8.2), Statuswerte (8.6), Hinweistexte (8.10), Kamera (8.5)
 // 0.5.0: Felder preset_temps (Klima) und descriptions (Auswahl), Design v1.2
@@ -730,7 +731,7 @@ class TswPanelEditor extends HTMLElement {
     const schema = [{ name: "type", selector: sel(TYPES.map(([k, n]) => [k, n])) }];
     if (!NO_ENTITY.includes(t.type)) schema.push({ name: "entity", selector: { entity: { domain: DOMAINS[t.type] } } });
     if (t.type === "alerts") schema.push({ name: "entities", selector: { entity: { multiple: true } } });
-    if (t.type === "camera") schema.push({ name: "refresh", selector: { number: { min: 2, max: 60, step: 1, mode: "box", unit_of_measurement: "s" } } });
+    if (t.type === "camera") schema.push({ name: "refresh", selector: { number: { min: 1, max: 60, step: 1, mode: "box", unit_of_measurement: "s" } } });
     if (t.type === "page_link") schema.push({ name: "page", selector: sel(c.pages.map((p) => [p.id, p.title])) });
     const custom = typeof t.title === "string" && t.title !== "page";
     if (t.type === "status") {
@@ -762,7 +763,7 @@ class TswPanelEditor extends HTMLElement {
       for (const k of ["entity", "page", "label", "icon", "tint", "short_name", "unit"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
       if (camNew) this._camAspect(t);
       if (v.decimals === "" || v.decimals === undefined) delete t.decimals; else t.decimals = +v.decimals;
-      if (t.type === "camera") t.refresh = Math.min(60, Math.max(2, Math.round(v.refresh || 5)));
+      if (t.type === "camera") t.refresh = Math.min(60, Math.max(1, Math.round(v.refresh || 5)));
       if (t.type === "alerts") {     // Texte je Eintrag behalten
         const old = Object.fromEntries((t.entities || []).filter((e) => typeof e === "object").map((e) => [e.entity, e]));
         t.entities = (v.entities || []).map((id) => old[id] || id);

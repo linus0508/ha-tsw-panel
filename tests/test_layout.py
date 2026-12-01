@@ -102,7 +102,7 @@ class T(unittest.TestCase):
         ]
         self.assertEqual(L.validate(c), [])
         self.assertIn("sensor.w", L.entities_of(c))
-        c["pages"][1]["tiles"][-2]["refresh"] = 1
+        c["pages"][1]["tiles"][-2]["refresh"] = 0              # 0.7.2: Grenze 1-60 s
         c["pages"][1]["tiles"][-1]["slots"].append({"entity": "sensor.c"})
         c["pages"][1]["tiles"][-4]["short_name"] = "x" * 33
         err = L.validate(c)
