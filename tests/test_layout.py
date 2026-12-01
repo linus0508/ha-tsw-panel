@@ -31,7 +31,7 @@ class T(unittest.TestCase):
         self.assertEqual(L.grid_from_profile(None), {"cols": 8, "rows": 6})
 
     def test_default_valid(self):
-        c = L.default_config("00107f90e5ec", "Flur", {"cols": 8, "rows": 6})
+        c = L.default_config("001122334455", "Flur", {"cols": 8, "rows": 6})
         self.assertEqual(L.validate(c), [])
 
     def test_tint(self):
