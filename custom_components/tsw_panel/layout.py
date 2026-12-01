@@ -1,5 +1,5 @@
-"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.6.0 2026-12-01 (Design v1.3: erlaubte Groessen, short_name,
-Hinweistexte, Statuswerte, camera; 0.5.0: preset_temps, descriptions, Kalenderfarben)
+"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.6.1 2026-12-01 (Kamera frei ab 2x2); v0.6.0 2026-12-01 (Design v1.3: erlaubte Groessen, short_name,
+Hinweistexte, Statuswerte, camera, unit, decimals; 0.5.0: preset_temps, descriptions, Kalenderfarben)
 
 Reines Python ohne Home-Assistant-Importe (direkt testbar, siehe tests/).
 """
@@ -21,6 +21,8 @@ DEFAULT_GRID = {"cols": 8, "rows": 6}
 def allowed_sizes(typ: str, cols: int) -> list[tuple[int, int]]:
     """Erlaubte Groessen (w, h) eines Typs im Raster ("full" = cols), UEBERGABE v1.3 8.7."""
     out = []
+    if ALLOWED_SIZES.get(typ) == "frei":                 # Kamera: jede Groesse ab 2x2
+        return [(w, h) for h in range(2, 17) for w in range(2, cols + 1)]
     for w, h in ALLOWED_SIZES.get(typ, [(1, 1)]):
         w = cols if w == "full" else w
         if w <= cols and (w, h) not in out:
@@ -190,6 +192,12 @@ def validate(cfg: Any) -> list[str]:
             if ds is not None and not (isinstance(ds, dict) and all(
                     isinstance(k, str) and isinstance(v, str) and len(v) <= 64 for k, v in ds.items())):
                 err.append(f"{where}: descriptions muss {{Option: Text bis 64 Zeichen}} sein")
+            un = t.get("unit")                          # Einheit aus der Konfig (ersetzt die aus HA)
+            if un is not None and not (isinstance(un, str) and len(un) <= 8):
+                err.append(f"{where}: unit muss Text bis 8 Zeichen sein")
+            dc = t.get("decimals")                      # Nachkommastellen 0-3 (Nutzerwunsch 2026-12-01)
+            if dc is not None and not (_is_int(dc) and 0 <= dc <= 3):
+                err.append(f"{where}: decimals muss 0-3 sein")
             sn = t.get("short_name")
             if sn is not None and not (isinstance(sn, str) and len(sn) <= 32):
                 err.append(f"{where}: short_name muss Text bis 32 Zeichen sein")

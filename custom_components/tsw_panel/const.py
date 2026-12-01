@@ -1,6 +1,6 @@
-"""TSW Panel - Konstanten.  v0.6.0 2026-12-01 (Design v1.3: erlaubte Groessen, camera)"""
+"""TSW Panel - Konstanten.  v0.6.1 2026-12-01 (Kamera frei ab 2x2; 0.6.0: Design v1.3 erlaubte Groessen, camera)"""
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN
@@ -43,7 +43,8 @@ ALLOWED_SIZES = {
     "weather": [(2, 1), (2, 2), (4, 2)], "calendar": [(2, 1), (2, 2), (4, 2)],
     "alarm": [(1, 1), (2, 1), (2, 2)], "media": [(2, 1), (2, 2), (4, 1)], "alerts": [(2, 1), (2, 2)],
     "lock": [(1, 1), (2, 1)], "select": [(2, 1)], "slider": [(4, 1)], "timer": [(1, 1), (2, 1)],
-    "group": [(2, 1), (2, 2)], "camera": [(2, 2), (4, 3)],
+    "group": [(2, 1), (2, 2)],
+    "camera": "frei",          # Nutzer 2026-12-01: ganzes Bild, Groesse frei ab 2x2 (Standard nach Seitenverhaeltnis)
 }
 
 DEFAULT_SOFTKEYS = {

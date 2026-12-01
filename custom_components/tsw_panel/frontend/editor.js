@@ -1,4 +1,5 @@
 // TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.6.0  2026-12-01
+// 0.6.1: Felder "Nachkommastellen" + "Einheit" (Kachel, Statuswert, Schonerwert) – leer = Einheit aus HA; Vorschau wie Panel (Statuswerte mit Einheit, Name in 1×1, Kamerabild); Kamera frei ab 2×2, Standard nach Seitenverhältnis
 // 0.6.0: Design v1.3 – Groessen nur wie gezeichnet (8.7), short_name (8.2), Statuswerte (8.6), Hinweistexte (8.10), Kamera (8.5)
 // 0.5.0: Felder preset_temps (Klima) und descriptions (Auswahl), Design v1.2
 // 0.4.0: Akzentfarbe "tint" je Kachel (Token aus tokens.json v2), Vorschau zeigt sie
@@ -37,9 +38,12 @@ const SIZES = {
   button: [[1, 1], [2, 1], [2, 2]], page_link: [[1, 1], [2, 1], [2, 2]],
   weather: [[2, 1], [2, 2], [4, 2]], calendar: [[2, 1], [2, 2], [4, 2]], alarm: [[1, 1], [2, 1], [2, 2]],
   media: [[2, 1], [2, 2], [4, 1]], alerts: [[2, 1], [2, 2]], lock: [[1, 1], [2, 1]], select: [[2, 1]],
-  slider: [[4, 1]], timer: [[1, 1], [2, 1]], group: [[2, 1], [2, 2]], camera: [[2, 2], [4, 3]],
+  slider: [[4, 1]], timer: [[1, 1], [2, 1]], group: [[2, 1], [2, 2]], camera: "frei",
 };
-const sizesOf = (type, cols) => (SIZES[type] || [[1, 1]]).map(([w, h]) => [w === "full" ? cols : w, h])
+// Kamera (Nutzer 2026-12-01): jede Groesse ab 2x2, ganzes Bild eingepasst
+const sizesOf = (type, cols, rows = 16) => (SIZES[type] === "frei"
+  ? Array.from({ length: (cols - 1) * (rows - 1) }, (_, i) => [2 + (i % (cols - 1)), 2 + Math.floor(i / (cols - 1))])
+  : (SIZES[type] || [[1, 1]])).map(([w, h]) => [w === "full" ? cols : w, h])
   .filter(([w], i, a) => w <= cols && a.findIndex(([x, y]) => x === w && y === a[i][1]) === i);
 // naechstkleinere erlaubte Groesse (wie layout.fit_size), sonst kleinste
 const fitSize = (type, w, h, cols) => {
@@ -81,6 +85,8 @@ const LABELS = {
   slot1_suffix: "Zusatz Wert 1 (z. B. außen)", slot2: "Wert 2", slot2_icon: "Icon Wert 2",
   slot2_suffix: "Zusatz Wert 2", alerts: "Meldungen (erscheinen nur, wenn aktiv)",
   short_name: "Kurzname für kleine Kacheln (leer = Beschriftung)", refresh: "Bild aktualisieren alle (s)",
+  unit: "Einheit (leer = aus HA, z. B. W)", decimals: "Nachkommastellen (leer = automatisch)",
+  slot1_dec: "Nachkommastellen Wert 1", slot2_dec: "Nachkommastellen Wert 2", slot1_unit: "Einheit Wert 1 (leer = aus HA)", slot2_unit: "Einheit Wert 2 (leer = aus HA)",
 };
 
 // Akzentfarben (tokens.json v2): [Token, Bezeichnung, dunkel, hell]
@@ -382,15 +388,30 @@ class TswPanelEditor extends HTMLElement {
       const title = t.title === null ? "" : typeof t.title === "string" && t.title !== "page" ? t.title : this._pg.title;
       const n = this._cfg.pages.length;
       const dots = n > 1 ? `<div class="dots">${this._cfg.pages.map((p, i) => `<span class="${i === this._page ? "act" : ""}"></span>`).join("")}</div>` : "";
+      // Werte (0-2) wie am Panel: nur volle Breite und 4x2, mit Einheit
+      const slots = ((w >= this._grid.cols && h === 1) || (w === 4 && h === 2)) ? (t.slots || []).map((sl) => {
+        const sst = this._hass?.states?.[sl.entity];
+        const v = sst ? (sst.state === "unavailable" ? "–" : this._fmt({ type: "sensor", unit: sl.unit, decimals: sl.decimals }, sst)) : "–";
+        const si = sl.icon || sst?.attributes?.icon || "mdi:thermometer";
+        return `<span class="sv"><ha-icon class="ic" icon="${esc(si)}" style="--px:22;color:var(--p-temp)"></ha-icon><b>${esc(v)}</b>${sl.suffix ? `<span class="sub">${esc(sl.suffix)}</span>` : ""}</span>`;
+      }).join("") : "";
       body = w === 1 ? `<div class="f-value c">12:34</div>` : w < 4
         ? `<div class="f-value">12:34</div><div class="f-body">Mo, 30. Nov</div>`
-        : `<div class="scol"><div class="f-title">${esc(title)}</div>${dots}</div><div class="srow"><span class="f-value">12:34</span><span class="f-body">Mo, 30. Nov</span></div><div></div>`;
+        : `<div class="scol"><div class="f-title">${esc(title)}</div>${dots}</div><div class="srow"><span class="f-value">12:34</span><span class="f-body">Mo, 30. Nov</span></div><div class="svals">${slots}</div>`;
       body = `<div class="status ${w >= 4 ? "wide" : ""}">${body}</div>`;
+    } else if (t.type === "camera") {
+      const pic = st?.attributes?.entity_picture;
+      body = `<div class="cam">${pic && !unavail ? `<img src="${esc(pic)}" alt="">` : `<ha-icon class="ic" icon="mdi:camera-off-outline" style="--px:28"></ha-icon>`}
+        <div class="band"><span class="f-label el">${esc(t.label || st?.attributes?.friendly_name || "Kamera")}</span><span class="dot"></span></div></div>`;
     } else if (t.type === "heading") {
       body = `<div class="${h > 1 ? "f-value" : "f-title"} hd">${esc(t.label || "Überschrift")}</div>`;
     } else if (w === 1 && h === 1) {
-      const txt = t.type === "page_link" ? name : ["sensor", "climate", "binary_sensor", "cover", "timer", "alarm", "lock"].includes(t.type) ? val : name;
-      body = `<div class="k1">${t.type === "page_link" ? `<div class="r">${ic(22)}${chev}</div>` : ic(22, acc)}<div class="${["sensor", "climate"].includes(t.type) ? "f-title" : "f-label"} el">${esc(txt)}</div></div>`;
+      const named = ["sensor", "climate", "binary_sensor", "cover", "timer", "alarm", "lock"].includes(t.type) || unavail;
+      const sn = t.short_name || name;
+      // UEBERGABE 8.2: mit Wert/Zustand oben Icon 18 + Kurzname 13, unten Wert; ohne Wert Icon 22 + Name unten
+      body = named
+        ? `<div class="k1"><div class="r1">${ic(18, acc)}<span class="f-sm el sub">${esc(sn)}</span></div><div class="${["sensor", "climate", "timer"].includes(t.type) && !unavail ? "f-title" : "f-label"} el">${esc(val)}</div></div>`
+        : `<div class="k1">${t.type === "page_link" ? `<div class="r">${ic(22)}${chev}</div>` : ic(22, acc)}<div class="f-label el">${esc(sn)}</div></div>`;
     } else if (h === 1) {
       body = `<div class="k2">${ic(26, acc)}<div class="col"><div class="f-label el">${esc(name)}</div>${t.type === "page_link" ? "" : `<div class="f-body el sub">${esc(val)}</div>`}</div>${t.type === "page_link" ? chev : ""}</div>`;
     } else {
@@ -413,6 +434,8 @@ class TswPanelEditor extends HTMLElement {
   // Zustand wie auf dem Panel: deutsch, "21,5°", "48 %"
   _fmt(t, st) {
     if (!st) return "";
+    if (t.unit && !isNaN(parseFloat(st.state)) && isFinite(st.state))      // Einheit aus der Konfig
+      st = { ...st, attributes: { ...(st.attributes || {}), unit_of_measurement: t.unit } };
     const a = st.attributes || {}, s = st.state;
     const words = { on: "An", off: "Aus", open: "Offen", closed: "Zu", locked: "Verriegelt", unlocked: "Entriegelt",
       playing: "Spielt", paused: "Pause", idle: "Bereit", active: "Läuft", disarmed: "Unscharf", heat: "Heizen", auto: "Auto" };
@@ -424,7 +447,7 @@ class TswPanelEditor extends HTMLElement {
     if (t.type === "binary_sensor" && ["door", "window", "opening", "garage_door"].includes(a.device_class)) return s === "on" ? "Offen" : "Zu";
     if (!isNaN(parseFloat(s)) && isFinite(s)) {
       const u = a.unit_of_measurement || "";
-      const n = s.includes(".") ? this._num(s, 1) : s;
+      const n = t.decimals !== undefined ? this._num(s, t.decimals) : s.includes(".") ? this._num(s, 1) : s;
       return u === "°C" || u === "°F" ? n + "°" : n + (u ? " " + u : "");
     }
     return words[s] || s;
@@ -512,6 +535,7 @@ class TswPanelEditor extends HTMLElement {
     const min = al[0];
     let want = ["light", "cover", "climate"].includes(type) ? [2, 2] : min;
     if (type === "status" || type === "heading") { x = 0; want = [cols, 1]; }
+    if (type === "camera") want = [4, 3];      // 16:9; nach Wahl der Kamera: Seitenverhaeltnis des Bildes
     let pos = null;
     for (const [tw, th] of [want, min]) {
       for (const [ox, oy] of [[x, y], [x - tw + 1, y], [x, y - th + 1], [x - tw + 1, y - th + 1]])
@@ -655,6 +679,7 @@ class TswPanelEditor extends HTMLElement {
       dim_after_s: d.dim_after_s ?? 60, off_after_s: d.off_after_s ?? 600, show_date: ss.show_date !== false,
       slot1: sl[0]?.entity, slot1_icon: sl[0]?.icon, slot1_suffix: sl[0]?.suffix,
       slot2: sl[1]?.entity, slot2_icon: sl[1]?.icon, slot2_suffix: sl[1]?.suffix, alerts: (ss.alerts || []).map(alertId),
+      slot1_unit: sl[0]?.unit, slot2_unit: sl[1]?.unit,
     };
     const g = (schema) => ({ type: "grid", name: "", schema });
     this._section(host, "Panel", this._form([
@@ -671,10 +696,12 @@ class TswPanelEditor extends HTMLElement {
     this._section(host, "Bildschirmschoner", this._form([
       { name: "show_date", selector: { boolean: {} } },
       { name: "slot1", selector: { entity: {} } }, g([{ name: "slot1_icon", selector: { icon: {} } }, { name: "slot1_suffix", selector: { text: {} } }]),
+      { name: "slot1_unit", selector: { text: {} } },
       { name: "slot2", selector: { entity: {} } }, g([{ name: "slot2_icon", selector: { icon: {} } }, { name: "slot2_suffix", selector: { text: {} } }]),
+      { name: "slot2_unit", selector: { text: {} } },
       { name: "alerts", selector: { entity: { multiple: true } } },
     ], data, (v) => {
-      const slot = (i) => v[`slot${i}`] ? Object.fromEntries(Object.entries({ entity: v[`slot${i}`], icon: v[`slot${i}_icon`], suffix: v[`slot${i}_suffix`] }).filter(([, x]) => x)) : null;
+      const slot = (i) => v[`slot${i}`] ? Object.fromEntries(Object.entries({ entity: v[`slot${i}`], icon: v[`slot${i}_icon`], suffix: v[`slot${i}_suffix`], unit: v[`slot${i}_unit`] }).filter(([, x]) => x)) : null;
       const old = Object.fromEntries((ss.alerts || []).filter((e) => typeof e === "object").map((e) => [e.entity, e]));
       c.screensaver = { show_date: !!v.show_date, slots: [slot(1), slot(2)].filter(Boolean), alerts: (v.alerts || []).map((id) => old[id] || id) };
       if ((v.alerts || []).length !== data.alerts.length) { this._changed(true); return; }
@@ -711,12 +738,14 @@ class TswPanelEditor extends HTMLElement {
       if (custom) schema.push({ name: "title_text", selector: { text: {} } });
     } else schema.push({ name: "label", selector: { text: {} } });
     if (!["status", "heading"].includes(t.type)) schema.push({ name: "short_name", selector: { text: {} } });
+    if (["sensor", "slider"].includes(t.type)) schema.push({ type: "grid", name: "", schema: [{ name: "unit", selector: { text: {} } },
+      { name: "decimals", selector: sel([["", "automatisch"], ["0", "0"], ["1", "1"], ["2", "2"], ["3", "3"]]) }] });
     if (!["status", "heading"].includes(t.type)) schema.push({ name: "icon", selector: { icon: {} } });
     if (!["status", "heading", "page_link"].includes(t.type))
       schema.push({ name: "tint", selector: sel([["", "Standard"], ...TINTS.map(([k, n]) => [k, n])]) });
     const data = {
       type: t.type, entity: t.entity, entities: (t.entities || []).map(alertId), page: t.page, label: t.label, icon: t.icon, tint: t.tint || "",
-      short_name: t.short_name || "", refresh: t.refresh ?? 5,
+      short_name: t.short_name || "", refresh: t.refresh ?? 5, unit: t.unit || "", decimals: t.decimals === undefined ? "" : String(t.decimals),
       title_mode: t.title === null ? "none" : custom ? "custom" : "page", title_text: custom ? t.title : "",
     };
     this._section(host, "", this._form(schema, data, (v) => {
@@ -729,7 +758,10 @@ class TswPanelEditor extends HTMLElement {
         if (v.type === "page_link" && !t.page) t.page = c.pages.find((p) => p !== this._pg)?.id || c.pages[0].id;
         this._changed(true); return;
       }
-      for (const k of ["entity", "page", "label", "icon", "tint", "short_name"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
+      const camNew = t.type === "camera" && v.entity && v.entity !== t.entity;
+      for (const k of ["entity", "page", "label", "icon", "tint", "short_name", "unit"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
+      if (camNew) this._camAspect(t);
+      if (v.decimals === "" || v.decimals === undefined) delete t.decimals; else t.decimals = +v.decimals;
       if (t.type === "camera") t.refresh = Math.min(60, Math.max(2, Math.round(v.refresh || 5)));
       if (t.type === "alerts") {     // Texte je Eintrag behalten
         const old = Object.fromEntries((t.entities || []).filter((e) => typeof e === "object").map((e) => [e.entity, e]));
@@ -776,6 +808,20 @@ class TswPanelEditor extends HTMLElement {
     this._actionSection(host, "Beim Halten", () => t.hold, true, "", (a) => { if (a) t.hold = a; else delete t.hold; });
   }
 
+  // Kamera: Standardgroesse = Seitenverhaeltnis des Bildes, Breite bleibt, Hoehe bis zum naechsten Rasterpunkt
+  _camAspect(t) {
+    const url = this._hass?.states?.[t.entity]?.attributes?.entity_picture;
+    if (!url) return;
+    const img = new Image();
+    img.onload = () => {
+      if (!img.naturalWidth) return;
+      const { cols, rows } = this._grid, cw = 800 / cols, ch = 480 / rows, w = this._w(t);
+      const h = Math.max(2, Math.min(rows - t.y, Math.round((w * cw - 8) * img.naturalHeight / img.naturalWidth / ch + 8 / ch)));
+      if (h !== t.h && this._free(t.x, t.y, w, h, t.id)) { t.h = h; this._changed(true); }
+    };
+    img.src = url;
+  }
+
   // UEBERGABE 8.10 Nr. 6: Text je Hinweis optional (sonst Name + Zustandswort)
   _alertTexts(host, obj, key) {
     const list = obj[key] || [];
@@ -794,13 +840,17 @@ class TswPanelEditor extends HTMLElement {
     const g = (schema) => ({ type: "grid", name: "", schema });
     const schema = [];
     sl.forEach((_, i) => schema.push({ name: `slot${i + 1}`, selector: { entity: {} } },
-      g([{ name: `slot${i + 1}_icon`, selector: { icon: {} } }, { name: `slot${i + 1}_suffix`, selector: { text: {} } }])));
-    const data = Object.fromEntries(sl.flatMap((s, i) => [[`slot${i + 1}`, s.entity], [`slot${i + 1}_icon`, s.icon || ""], [`slot${i + 1}_suffix`, s.suffix || ""]]));
+      g([{ name: `slot${i + 1}_icon`, selector: { icon: {} } }, { name: `slot${i + 1}_suffix`, selector: { text: {} } }]),
+      g([{ name: `slot${i + 1}_unit`, selector: { text: {} } },
+         { name: `slot${i + 1}_dec`, selector: sel([["", "automatisch"], ["0", "0"], ["1", "1"], ["2", "2"], ["3", "3"]]) }])));
+    const data = Object.fromEntries(sl.flatMap((s, i) => [[`slot${i + 1}`, s.entity], [`slot${i + 1}_icon`, s.icon || ""], [`slot${i + 1}_suffix`, s.suffix || ""], [`slot${i + 1}_unit`, s.unit || ""], [`slot${i + 1}_dec`, s.decimals === undefined ? "" : String(s.decimals)]]));
     const shown = (this._w(t) === this._grid.cols && t.h === 1) || (this._w(t) === 4 && t.h === 2);
     const box = document.createElement("div");
     if (schema.length) box.appendChild(this._form(schema, data, (v) => {
       t.slots = sl.map((_, i) => Object.fromEntries(Object.entries({ entity: v[`slot${i + 1}`], icon: v[`slot${i + 1}_icon`],
-        suffix: v[`slot${i + 1}_suffix`] }).filter(([, x]) => x))).filter((s) => s.entity);
+        suffix: v[`slot${i + 1}_suffix`], unit: v[`slot${i + 1}_unit`],
+        decimals: v[`slot${i + 1}_dec`] === "" || v[`slot${i + 1}_dec`] === undefined ? undefined : +v[`slot${i + 1}_dec`] })
+        .filter(([, x]) => x !== undefined && x !== ""))).filter((s) => s.entity);
       this._changed();
     }));
     const row = document.createElement("div");
@@ -991,6 +1041,16 @@ ha-icon { --mdc-icon-size:20px; display:inline-flex; }
 .dots { display:flex; gap:calc(var(--s)*6px); }
 .dots span { width:calc(var(--s)*6px); height:calc(var(--s)*6px); border-radius:999px; background:var(--p-track,#2E3640); }
 .dots span.act { width:calc(var(--s)*18px); background:var(--p-accent); }
+.svals { display:flex; gap:calc(var(--s)*18px); align-items:center; }
+.sv { display:flex; align-items:center; gap:calc(var(--s)*6px); font-size:calc(var(--s)*20px); font-weight:500; }
+.sv .sub { font-size:calc(var(--s)*16px); font-weight:400; }
+.r1 { display:flex; align-items:center; gap:calc(var(--s)*4px); min-width:0; }
+.f-sm { font-size:calc(var(--s)*13px); line-height:1.2; font-weight:500; }
+.cam { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+.cam img { max-width:100%; max-height:100%; object-fit:contain; }
+.cam .band { position:absolute; left:0; right:0; bottom:0; height:calc(var(--s)*32px); padding:0 calc(var(--s)*10px);
+  display:flex; align-items:center; justify-content:space-between; background:rgba(13,16,20,.72); }
+.cam .dot { width:calc(var(--s)*8px); height:calc(var(--s)*8px); border-radius:50%; background:#4CC38A; }
 .hd { display:flex; align-items:center; height:100%; border-bottom:1px solid var(--p-track,#2E3640); }
 .rs { position:absolute; right:0; bottom:0; width:18px; height:18px; border-radius:50%; background:var(--primary-color);
   border:2px solid #fff; cursor:nwse-resize; box-sizing:border-box; z-index:2; }

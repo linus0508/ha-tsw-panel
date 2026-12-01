@@ -69,6 +69,8 @@ class T(unittest.TestCase):
     def test_allowed_sizes(self):    # UEBERGABE v1.3 8.7
         self.assertEqual(L.allowed_sizes("status", 8), [(1, 1), (2, 1), (4, 1), (2, 2), (4, 2), (8, 1)])
         self.assertEqual(L.allowed_sizes("lock", 8), [(1, 1), (2, 1)])
+        cam = L.allowed_sizes("camera", 8)                       # Nutzer 2026-12-01: frei ab 2x2
+        self.assertIn((3, 2), cam); self.assertIn((8, 6), cam); self.assertNotIn((1, 1), cam)
         c = self.base()
         c["pages"][1]["tiles"].append({"id": "x", "type": "light", "entity": "light.a", "x": 0, "y": 0, "w": 4, "h": 2})
         self.assertTrue(any("light 4x2 nicht erlaubt" in e for e in L.validate(c)))
@@ -91,7 +93,7 @@ class T(unittest.TestCase):
     def test_new_fields_v13(self):
         c = self.base()
         c["pages"][1]["tiles"] += [
-            {"id": "a", "type": "sensor", "entity": "sensor.x", "x": 0, "y": 0, "w": 1, "h": 1, "short_name": "Innen"},
+            {"id": "a", "type": "sensor", "entity": "sensor.x", "x": 0, "y": 0, "w": 1, "h": 1, "short_name": "Innen", "unit": "W", "decimals": 0},
             {"id": "b", "type": "alerts", "x": 1, "y": 0, "w": 2, "h": 1,
              "entities": ["binary_sensor.f", {"entity": "sensor.w", "text": "Waschmaschine fertig"}]},
             {"id": "c", "type": "camera", "entity": "camera.einfahrt", "x": 4, "y": 0, "w": 2, "h": 2, "refresh": 5},

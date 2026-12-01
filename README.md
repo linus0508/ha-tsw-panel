@@ -24,7 +24,9 @@ gepflegt und live auf das Panel übertragen.
   Editor-Felder „Temperatur je Voreinstellung“ (Klima) und „Beschreibung je Option“ (Auswahl)
 - [x] Ab 0.6.0 (Design v1.3): Kachelgrößen nur wie im Design gezeichnet (Editor rastet ein, alte Layouts werden beim
   Laden auf die nächstkleinere erlaubte Größe gesetzt + Hinweis) · Feld „Kurzname“ für 1×1-Kacheln · Statuskachel:
-  0–2 Werte (Entity, Icon, Zusatz) · Hinweise: Text je Eintrag optional · Kacheltyp „Kamera“ (Panel-Unterstützung folgt)
+  0–2 Werte (Entity, Icon, Zusatz) · Hinweise: Text je Eintrag optional · Kacheltyp „Kamera“
+- [x] Ab 0.6.1: Felder „Einheit“ (wenn HA keine liefert) und „Nachkommastellen“ je Kachel und Statuswert · Kamera-Größe frei ab 2×2,
+  Standard nach Seitenverhältnis · Vorschau zeigt Statuswerte, Kurznamen in 1×1 und das Kamerabild
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor
