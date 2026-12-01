@@ -1,6 +1,6 @@
-"""TSW Panel - Konstanten.  v0.4.0 2026-12-01"""
+"""TSW Panel - Konstanten.  v0.6.0 2026-12-01 (Design v1.3: erlaubte Groessen, camera)"""
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN
@@ -28,13 +28,22 @@ TILE_TYPES = [
     "status", "heading", "switch", "light", "cover", "climate", "sensor",
     "binary_sensor", "button", "page_link",
     "weather", "calendar", "alarm", "media", "alerts", "lock", "select",
-    "slider", "timer", "group",
+    "slider", "timer", "group", "camera",
 ]
 
-# Kleinste Kachelgroesse (w, h) je Typ, sonst 1x1
-TILE_MIN_SIZE = {
-    "weather": (2, 1), "calendar": (2, 1), "media": (2, 1), "alerts": (2, 1),
-    "select": (2, 1), "slider": (4, 1), "group": (2, 1), "heading": (2, 1),
+# Erlaubte Groessen (w, h) je Typ = nur gezeichnete Groessen (Design-Uebergabe v1.3 Abschnitt 8.7).
+# "full" = volle Rasterbreite (TSW: 8).
+ALLOWED_SIZES = {
+    "status": [(1, 1), (2, 1), (4, 1), (2, 2), (4, 2), ("full", 1)],
+    "heading": [(2, 1), (4, 1), ("full", 1)],
+    "switch": [(1, 1), (2, 1), (2, 2)], "light": [(1, 1), (2, 1), (2, 2)], "cover": [(1, 1), (2, 1), (2, 2)],
+    "climate": [(1, 1), (2, 1), (2, 2)], "sensor": [(1, 1), (2, 1), (2, 2)],
+    "binary_sensor": [(1, 1), (2, 1), (2, 2)], "button": [(1, 1), (2, 1), (2, 2)],
+    "page_link": [(1, 1), (2, 1), (2, 2)],
+    "weather": [(2, 1), (2, 2), (4, 2)], "calendar": [(2, 1), (2, 2), (4, 2)],
+    "alarm": [(1, 1), (2, 1), (2, 2)], "media": [(2, 1), (2, 2), (4, 1)], "alerts": [(2, 1), (2, 2)],
+    "lock": [(1, 1), (2, 1)], "select": [(2, 1)], "slider": [(4, 1)], "timer": [(1, 1), (2, 1)],
+    "group": [(2, 1), (2, 2)], "camera": [(2, 2), (4, 3)],
 }
 
 DEFAULT_SOFTKEYS = {

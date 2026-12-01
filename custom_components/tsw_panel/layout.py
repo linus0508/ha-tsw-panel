@@ -1,4 +1,5 @@
-"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.5.0 2026-12-01 (preset_temps, descriptions, Kalenderfarben; Design v1.2)
+"""TSW Panel - Layout: Raster, Standard-Layout, Pruefung.  v0.6.0 2026-12-01 (Design v1.3: erlaubte Groessen, short_name,
+Hinweistexte, Statuswerte, camera; 0.5.0: preset_temps, descriptions, Kalenderfarben)
 
 Reines Python ohne Home-Assistant-Importe (direkt testbar, siehe tests/).
 """
@@ -11,10 +12,48 @@ from typing import Any
 
 from .const import (
     ACTIONS, DEFAULT_DISPLAY, DEFAULT_SOFTKEYS, KEYS, MAX_ENTITIES, MAX_PAGES,
-    MAX_TILES_PER_PAGE, PRESSES, SCHEMA_VERSION, TILE_MIN_SIZE, TILE_TYPES, TINTS,
+    ALLOWED_SIZES, MAX_TILES_PER_PAGE, PRESSES, SCHEMA_VERSION, TILE_TYPES, TINTS,
 )
 
 DEFAULT_GRID = {"cols": 8, "rows": 6}
+
+
+def allowed_sizes(typ: str, cols: int) -> list[tuple[int, int]]:
+    """Erlaubte Groessen (w, h) eines Typs im Raster ("full" = cols), UEBERGABE v1.3 8.7."""
+    out = []
+    for w, h in ALLOWED_SIZES.get(typ, [(1, 1)]):
+        w = cols if w == "full" else w
+        if w <= cols and (w, h) not in out:
+            out.append((w, h))
+    return out
+
+
+def fit_size(typ: str, w: int, h: int, cols: int) -> tuple[int, int]:
+    """Naechstkleinere erlaubte Groesse (groesste Flaeche, die in w x h passt), sonst die kleinste erlaubte."""
+    al = allowed_sizes(typ, cols)
+    inside = [s for s in al if s[0] <= w and s[1] <= h]
+    if inside:
+        return max(inside, key=lambda s: (s[0] * s[1], s[0]))
+    return min(al, key=lambda s: (s[0] * s[1], s[0]))
+
+
+def normalize_sizes(cfg: dict) -> tuple[dict, list[str]]:
+    """Alte Konfig: unerlaubte Kachelgroessen -> naechstkleinere erlaubte. Rueckgabe: Kopie + Hinweise (Editor)."""
+    out = copy.deepcopy(cfg)
+    cols = (out.get("grid") or DEFAULT_GRID).get("cols", 8)
+    hints: list[str] = []
+    for p in out.get("pages", []) if isinstance(out.get("pages"), list) else []:
+        for t in p.get("tiles", []) if isinstance(p, dict) else []:
+            if not isinstance(t, dict) or t.get("type") not in TILE_TYPES:
+                continue
+            w = cols if t.get("w") == "full" else t.get("w")
+            h = t.get("h")
+            if not (_is_int(w) and _is_int(h)) or (w, h) in allowed_sizes(t["type"], cols):
+                continue
+            nw, nh = fit_size(t["type"], w, h, cols)
+            hints.append(f"Seite '{p.get('title', p.get('id'))}': {t['type']} {w}×{h} ist nicht erlaubt → {nw}×{nh}")
+            t["w"], t["h"] = ("full" if t.get("w") == "full" and nw == cols else nw), nh
+    return out, hints
 
 
 def grid_from_profile(profile: dict | None) -> dict:
@@ -128,9 +167,9 @@ def validate(cfg: Any) -> list[str]:
             if x < 0 or y < 0 or x + w > cols or y + h > rows:
                 err.append(f"{where}: liegt ausserhalb des Rasters {cols}x{rows}")
                 continue
-            mw, mh = TILE_MIN_SIZE.get(typ, (1, 1))
-            if w < mw or h < mh:
-                err.append(f"{where}: {typ} braucht mindestens {mw}x{mh}")
+            al = allowed_sizes(typ, cols)
+            if (w, h) not in al:
+                err.append(f"{where}: {typ} {w}x{h} nicht erlaubt (erlaubt: {', '.join(f'{a}x{b}' for a, b in al)})")
             for cx in range(x, x + w):
                 for cy in range(y, y + h):
                     if (cx, cy) in used:
@@ -151,6 +190,28 @@ def validate(cfg: Any) -> list[str]:
             if ds is not None and not (isinstance(ds, dict) and all(
                     isinstance(k, str) and isinstance(v, str) and len(v) <= 64 for k, v in ds.items())):
                 err.append(f"{where}: descriptions muss {{Option: Text bis 64 Zeichen}} sein")
+            sn = t.get("short_name")
+            if sn is not None and not (isinstance(sn, str) and len(sn) <= 32):
+                err.append(f"{where}: short_name muss Text bis 32 Zeichen sein")
+            if typ == "alerts":
+                for e in t.get("entities", []) or []:
+                    if isinstance(e, dict):
+                        if not isinstance(e.get("entity"), str) or (
+                                "text" in e and not (isinstance(e["text"], str) and len(e["text"]) <= 64)):
+                            err.append(f"{where}: Hinweis-Eintrag braucht entity, text bis 64 Zeichen")
+                    elif not isinstance(e, str):
+                        err.append(f"{where}: Hinweis-Eintrag ungueltig")
+            if typ == "status":
+                sl = t.get("slots", [])
+                if not isinstance(sl, list) or len(sl) > 2 or not all(
+                        isinstance(x, dict) and isinstance(x.get("entity"), str) for x in sl):
+                    err.append(f"{where}: slots = 0-2 Werte mit entity")
+            if typ == "camera":
+                if not str(t.get("entity", "")).startswith("camera."):
+                    err.append(f"{where}: camera braucht eine camera.*-Entity")
+                rf = t.get("refresh", 5)
+                if not (_is_int(rf) and 2 <= rf <= 60):
+                    err.append(f"{where}: refresh muss 2-60 s sein")
             if typ == "page_link" and t.get("page") not in page_ids:
                 err.append(f"{where}: Seite '{t.get('page')}' gibt es nicht")
             for press in PRESSES:
@@ -179,6 +240,8 @@ def entities_of(cfg: dict) -> list[str]:
     ids: list[str] = []
 
     def add(e: Any) -> None:
+        if isinstance(e, dict):                         # Hinweis-Eintrag {"entity", "text"} (v1.3 8.10)
+            e = e.get("entity")
         if isinstance(e, str) and "." in e and e not in ids:
             ids.append(e)
 

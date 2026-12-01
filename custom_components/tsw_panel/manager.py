@@ -1,4 +1,5 @@
-"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.5.0 2026-12-01 (Kalenderfarbe geaendert -> Layout neu senden)"""
+"""TSW Panel - Verwaltung der Panels (Speicher, Geraete, Abos).  v0.6.0 2026-12-01 (unerlaubte Groessen beim Laden angleichen;
+0.5.0: Kalenderfarbe geaendert -> Layout neu senden)"""
 from __future__ import annotations
 
 import copy
@@ -15,7 +16,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, STORAGE_KEY, STORAGE_VERSION
-from .layout import default_config, entities_of, grid_from_profile, validate
+from .layout import default_config, entities_of, grid_from_profile, normalize_sizes, validate
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,12 +42,20 @@ class PanelManager:
         self.state: dict[str, dict] = {}             # pid -> letzter Report + online
         self._subs: dict[str, set[Callable[[dict], None]]] = {}
         self._dev: dict[str, str] = {}               # pid -> device_id (aus async_get_or_create)
+        self.hints: dict[str, list[str]] = {}         # pid -> Hinweise fuer den Editor (Groessen angeglichen)
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.panels = data.get("panels", {})
         for pid, p in self.panels.items():
             self._device(pid, p["meta"])
+            # Design v1.3 8.7: alte Konfig mit nicht gezeichneten Groessen -> naechstkleinere erlaubte
+            cfg, hints = normalize_sizes(p["config"])
+            if hints:
+                p["config"] = cfg
+                self.hints[pid] = hints
+                for h in hints:
+                    _LOGGER.warning("Panel %s: %s", pid, h)
         self.entry.async_on_unload(
             self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_updated))
 
@@ -163,6 +172,7 @@ class PanelManager:
         if errors:
             return None, errors, 0
         cfg["rev"] = int(self.panels[pid]["config"].get("rev", 0)) + 1
+        self.hints.pop(pid, None)
         self.panels[pid]["config"] = cfg
         name = cfg["panel"].get("name")
         if name:

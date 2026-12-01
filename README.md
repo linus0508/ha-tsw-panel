@@ -22,12 +22,15 @@ gepflegt und live auf das Panel übertragen.
   `select` aktuelle Seite · `button` Neu laden (Oberfläche) und Neustart (Panel) · `sensor` Firmware und IP-Adresse
 - [x] Ab 0.5.0: Kalenderfarben aus Home Assistant (Entitätseinstellungen des Kalenders, HA ≥ 2026.2) gehen automatisch ans Panel;
   Editor-Felder „Temperatur je Voreinstellung“ (Klima) und „Beschreibung je Option“ (Auswahl)
+- [x] Ab 0.6.0 (Design v1.3): Kachelgrößen nur wie im Design gezeichnet (Editor rastet ein, alte Layouts werden beim
+  Laden auf die nächstkleinere erlaubte Größe gesetzt + Hinweis) · Feld „Kurzname“ für 1×1-Kacheln · Statuskachel:
+  0–2 Werte (Entity, Icon, Zusatz) · Hinweise: Text je Eintrag optional · Kacheltyp „Kamera“ (Panel-Unterstützung folgt)
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor
 Seitenleiste → **Wandpanels** (nur Administratoren). Panel oben auswählen (Punkt = verbunden), dann:
 - freies Feld antippen → Kacheltyp wählen; Kachel ziehen = verschieben; Punkt unten rechts ziehen = Größe
-  (kein Überlappen möglich, roter Rahmen = kein Platz); Entf = Kachel löschen
+  (rastet nur auf erlaubte Größen ein; kein Überlappen möglich, roter Rahmen = kein Platz); Entf = Kachel löschen
 - rechts: **Kachel** (Typ, Entity, Beschriftung, Icon, Akzentfarbe, bei Klima/Auswahl Zusatzangaben, Tippen/Halten), **Seite**, **Tasten**, **Panel** (Name, Farbschema,
   Helligkeit, Bildschirmschoner)
 - **Speichern** prüft das Layout und schickt es sofort an das Panel; ist das Panel offline, übernimmt es das Layout beim

@@ -1,4 +1,4 @@
-"""TSW Panel - WebSocket-API.  v0.5.0 2026-12-01 (Kalenderfarben aus der Entity-Registry)
+"""TSW Panel - WebSocket-API.  v0.6.0 2026-12-01 (get_config liefert _hints: angeglichene Groessen; 0.5.0: Kalenderfarben)
 
 Panel -> HA:  tsw_panel/register, tsw_panel/subscribe, tsw_panel/report, tsw_panel/key
 Editor -> HA: tsw_panel/list, tsw_panel/get_config, tsw_panel/save_config,
@@ -152,7 +152,8 @@ def ws_get_config(hass, connection, msg):
     if p is None:
         connection.send_error(msg["id"], "not_found", "Panel unbekannt")
         return
-    connection.send_result(msg["id"], p["config"])
+    # _hints: Groessen beim Laden angeglichen (v1.3 8.7) - der Editor zeigt sie an und entfernt das Feld
+    connection.send_result(msg["id"], {**p["config"], "_hints": mgr.hints.get(msg["panel_id"], [])})
 
 
 @websocket_api.websocket_command({
@@ -165,7 +166,8 @@ def ws_get_config(hass, connection, msg):
 def ws_save_config(hass, connection, msg):
     if (mgr := _mgr(hass, connection, msg)) is None:
         return
-    rev, errors, delivered = mgr.save_config(msg["panel_id"], msg["config"])
+    cfg = {k: v for k, v in msg["config"].items() if k != "_hints"}
+    rev, errors, delivered = mgr.save_config(msg["panel_id"], cfg)
     if errors:
         connection.send_error(msg["id"], "invalid_config", "; ".join(errors[:10]))
         return

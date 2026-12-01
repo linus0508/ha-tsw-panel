@@ -1,4 +1,5 @@
-// TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.4.0  2026-12-01
+// TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.6.0  2026-12-01
+// 0.6.0: Design v1.3 – Groessen nur wie gezeichnet (8.7), short_name (8.2), Statuswerte (8.6), Hinweistexte (8.10), Kamera (8.5)
 // 0.5.0: Felder preset_temps (Klima) und descriptions (Auswahl), Design v1.2
 // 0.4.0: Akzentfarbe "tint" je Kachel (Token aus tokens.json v2), Vorschau zeigt sie
 // 0.3.1: Raster immer sichtbar, Vorschau nach Design System (Kachelaufbau je Groesse, Typografie, Icons)
@@ -17,6 +18,7 @@ const TYPES = [
   ["slider", "Schieber", "mdi:tune-variant"], ["timer", "Timer", "mdi:timer-outline"],
   ["group", "Gruppe", "mdi:lightbulb-group"], ["page_link", "Seitenlink", "mdi:arrow-right-circle-outline"],
   ["heading", "Überschrift", "mdi:format-header-1"], ["status", "Statusleiste", "mdi:clock-outline"],
+  ["camera", "Kamera", "mdi:cctv"],
 ];
 const TYPE = Object.fromEntries(TYPES.map(([k, n, i]) => [k, { name: n, icon: i }]));
 const DOMAINS = {
@@ -25,11 +27,29 @@ const DOMAINS = {
   button: ["scene", "script", "button", "input_button"], weather: ["weather"], calendar: ["calendar"],
   alarm: ["alarm_control_panel"], media: ["media_player"], lock: ["lock"],
   select: ["input_select", "select"], slider: ["input_number", "number"], timer: ["timer"],
-  group: ["group", "light", "switch"],
+  group: ["group", "light", "switch"], camera: ["camera"],
 };
-const MIN_SIZE = { weather: [2, 1], calendar: [2, 1], media: [2, 1], alerts: [2, 1], select: [2, 1],
-  slider: [4, 1], group: [2, 1], heading: [2, 1] };
+// Erlaubte Groessen je Typ = nur gezeichnete (UEBERGABE v1.3 8.7, gleich const.py ALLOWED_SIZES); "full" = Rasterbreite
+const SIZES = {
+  status: [[1, 1], [2, 1], [4, 1], [2, 2], [4, 2], ["full", 1]], heading: [[2, 1], [4, 1], ["full", 1]],
+  switch: [[1, 1], [2, 1], [2, 2]], light: [[1, 1], [2, 1], [2, 2]], cover: [[1, 1], [2, 1], [2, 2]],
+  climate: [[1, 1], [2, 1], [2, 2]], sensor: [[1, 1], [2, 1], [2, 2]], binary_sensor: [[1, 1], [2, 1], [2, 2]],
+  button: [[1, 1], [2, 1], [2, 2]], page_link: [[1, 1], [2, 1], [2, 2]],
+  weather: [[2, 1], [2, 2], [4, 2]], calendar: [[2, 1], [2, 2], [4, 2]], alarm: [[1, 1], [2, 1], [2, 2]],
+  media: [[2, 1], [2, 2], [4, 1]], alerts: [[2, 1], [2, 2]], lock: [[1, 1], [2, 1]], select: [[2, 1]],
+  slider: [[4, 1]], timer: [[1, 1], [2, 1]], group: [[2, 1], [2, 2]], camera: [[2, 2], [4, 3]],
+};
+const sizesOf = (type, cols) => (SIZES[type] || [[1, 1]]).map(([w, h]) => [w === "full" ? cols : w, h])
+  .filter(([w], i, a) => w <= cols && a.findIndex(([x, y]) => x === w && y === a[i][1]) === i);
+// naechstkleinere erlaubte Groesse (wie layout.fit_size), sonst kleinste
+const fitSize = (type, w, h, cols) => {
+  const al = sizesOf(type, cols), inside = al.filter(([a, b]) => a <= w && b <= h);
+  const by = (f) => (a, b) => f(a) - f(b) || a[0] - b[0];
+  return inside.length ? inside.sort(by((s) => s[0] * s[1])).pop() : al.sort(by((s) => s[0] * s[1]))[0];
+};
 const NO_ENTITY = ["status", "heading", "page_link", "alerts"];
+// Hinweis-Eintraege: String oder {entity, text} (UEBERGABE 8.10 Nr. 6)
+const alertId = (e) => (typeof e === "string" ? e : e?.entity);
 const ACTIONS = [
   ["", "Standard"], ["none", "Nichts"], ["screen_toggle", "Bildschirm an/aus"], ["screen_off", "Bildschirm aus"],
   ["home", "Startseite"], ["page", "Seite öffnen"], ["page_prev", "Vorherige Seite"],
@@ -60,6 +80,7 @@ const LABELS = {
   show_date: "Datum anzeigen", slot1: "Wert 1", slot1_icon: "Icon Wert 1",
   slot1_suffix: "Zusatz Wert 1 (z. B. außen)", slot2: "Wert 2", slot2_icon: "Icon Wert 2",
   slot2_suffix: "Zusatz Wert 2", alerts: "Meldungen (erscheinen nur, wenn aktiv)",
+  short_name: "Kurzname für kleine Kacheln (leer = Beschriftung)", refresh: "Bild aktualisieren alle (s)",
 };
 
 // Akzentfarben (tokens.json v2): [Token, Bezeichnung, dunkel, hell]
@@ -134,8 +155,12 @@ class TswPanelEditor extends HTMLElement {
 
   async _loadCfg() {
     const cfg = await this._hass.callWS({ type: "tsw_panel/get_config", panel_id: this._pid });
+    const hints = cfg._hints || [];
+    delete cfg._hints;
     this._cfg = clone(cfg);
     this._saved = JSON.stringify(cfg);
+    if (hints.length)       // Design v1.3 8.7: alte Konfig – nicht gezeichnete Groessen wurden angeglichen
+      this._showToast(`Größe angepasst (nur gezeichnete Größen erlaubt): ${hints.join(" · ")} – bitte prüfen und speichern.`, true);
     this._page = Math.max(0, this._cfg.pages.findIndex((p) => p.id === this._cfg.start_page));
     this._sel = null;
   }
@@ -438,8 +463,10 @@ class TswPanelEditor extends HTMLElement {
       d.x = Math.max(0, Math.min(cols - t.w, t.x + c.x - d.sx));
       d.y = Math.max(0, Math.min(rows - t.h, t.y + c.y - d.sy));
     } else {
-      d.w = Math.max(1, Math.min(cols - t.x, t.w + c.x - d.sx));
-      d.h = Math.max(1, Math.min(rows - t.y, t.h + c.y - d.sy));
+      // nur gezeichnete Groessen (8.7): naechstliegende erlaubte, die ins Raster passt
+      const ww = t.w + c.x - d.sx, wh = t.h + c.y - d.sy;
+      const al = sizesOf(t.type, cols).filter(([w, h]) => t.x + w <= cols && t.y + h <= rows);
+      if (al.length) [d.w, d.h] = al.reduce((b, s) => Math.abs(s[0] - ww) + Math.abs(s[1] - wh) < Math.abs(b[0] - ww) + Math.abs(b[1] - wh) ? s : b);
     }
     const g = this.shadowRoot.getElementById("ghost");
     Object.assign(g.style, { left: d.x / cols * 100 + "%", top: d.y / rows * 100 + "%",
@@ -454,9 +481,9 @@ class TswPanelEditor extends HTMLElement {
     this._drag = null;
     const t = d.t;
     if (d.x === t.x && d.y === t.y && d.w === t.w && d.h === t.h) { this._renderPreview(); return; }
-    const [mw, mh] = MIN_SIZE[t.type] || [1, 1];
+    const ok = sizesOf(t.type, this._grid.cols).some(([w, h]) => w === d.w && h === d.h);
     if (!this._free(d.x, d.y, d.w, d.h, t.id)) this._showToast("Dort ist kein Platz – Kachel bleibt, wo sie war.", true);
-    else if (d.w < mw || d.h < mh) this._showToast(`${TYPE[t.type].name} braucht mindestens ${mw}×${mh} Felder.`, true);
+    else if (!ok) this._showToast(`${TYPE[t.type].name}: nur ${sizesOf(t.type, this._grid.cols).map((s) => s.join("×")).join(", ")}.`, true);
     else Object.assign(t, { x: d.x, y: d.y, w: d.w, h: d.h });
     this._changed(true);
   }
@@ -473,7 +500,7 @@ class TswPanelEditor extends HTMLElement {
   }
 
   _addDialog(x, y) {
-    const body = `<p class="muted">Die Größe kannst du danach am Punkt unten rechts ändern.</p>
+    const body = `<p class="muted">Die Größe kannst du danach am Punkt unten rechts ändern – sie rastet nur auf die gezeichneten Größen ein.</p>
       <div class="typegrid">${TYPES.map(([k, n, i]) => `<button class="typebtn" data-type="${k}"><ha-icon icon="${i}"></ha-icon><span>${n}</span></button>`).join("")}</div>`;
     this._dialog("Kachel hinzufügen", body, (d, close) => d.querySelectorAll("[data-type]").forEach((b) =>
       b.addEventListener("click", () => { close(); this._addTile(b.dataset.type, x, y); })));
@@ -481,9 +508,10 @@ class TswPanelEditor extends HTMLElement {
 
   _addTile(type, x, y) {
     const { cols } = this._grid;
-    const min = MIN_SIZE[type] || [1, 1];
+    const al = sizesOf(type, cols);
+    const min = al[0];
     let want = ["light", "cover", "climate"].includes(type) ? [2, 2] : min;
-    if (type === "status") { x = 0; want = [cols, 1]; }
+    if (type === "status" || type === "heading") { x = 0; want = [cols, 1]; }
     let pos = null;
     for (const [tw, th] of [want, min]) {
       for (const [ox, oy] of [[x, y], [x - tw + 1, y], [x, y - th + 1], [x - tw + 1, y - th + 1]])
@@ -494,6 +522,7 @@ class TswPanelEditor extends HTMLElement {
     const t = { id: this._newId(), type, x: pos[0], y: pos[1], w: pos[2], h: pos[3] };
     if (type === "page_link") t.page = this._cfg.pages.find((p) => p !== this._pg)?.id || this._pg.id;
     if (type === "heading") t.label = "Überschrift";
+    if (type === "camera") t.refresh = 5;
     this._pg.tiles.push(t);
     this._sel = t.id; this._tab = "tile";
     this._renderTabs(); this._changed(true);
@@ -625,7 +654,7 @@ class TswPanelEditor extends HTMLElement {
       brightness: d.brightness ?? 180, dim_brightness: d.dim_brightness ?? 20,
       dim_after_s: d.dim_after_s ?? 60, off_after_s: d.off_after_s ?? 600, show_date: ss.show_date !== false,
       slot1: sl[0]?.entity, slot1_icon: sl[0]?.icon, slot1_suffix: sl[0]?.suffix,
-      slot2: sl[1]?.entity, slot2_icon: sl[1]?.icon, slot2_suffix: sl[1]?.suffix, alerts: ss.alerts || [],
+      slot2: sl[1]?.entity, slot2_icon: sl[1]?.icon, slot2_suffix: sl[1]?.suffix, alerts: (ss.alerts || []).map(alertId),
     };
     const g = (schema) => ({ type: "grid", name: "", schema });
     this._section(host, "Panel", this._form([
@@ -646,9 +675,12 @@ class TswPanelEditor extends HTMLElement {
       { name: "alerts", selector: { entity: { multiple: true } } },
     ], data, (v) => {
       const slot = (i) => v[`slot${i}`] ? Object.fromEntries(Object.entries({ entity: v[`slot${i}`], icon: v[`slot${i}_icon`], suffix: v[`slot${i}_suffix`] }).filter(([, x]) => x)) : null;
-      c.screensaver = { show_date: !!v.show_date, slots: [slot(1), slot(2)].filter(Boolean), alerts: v.alerts || [] };
+      const old = Object.fromEntries((ss.alerts || []).filter((e) => typeof e === "object").map((e) => [e.entity, e]));
+      c.screensaver = { show_date: !!v.show_date, slots: [slot(1), slot(2)].filter(Boolean), alerts: (v.alerts || []).map((id) => old[id] || id) };
+      if ((v.alerts || []).length !== data.alerts.length) { this._changed(true); return; }
       this._changed();
     }));
+    if ((ss.alerts || []).length) this._alertTexts(host, c.screensaver, "alerts");
   }
 
   _sideTile(host) {
@@ -671,31 +703,39 @@ class TswPanelEditor extends HTMLElement {
     const schema = [{ name: "type", selector: sel(TYPES.map(([k, n]) => [k, n])) }];
     if (!NO_ENTITY.includes(t.type)) schema.push({ name: "entity", selector: { entity: { domain: DOMAINS[t.type] } } });
     if (t.type === "alerts") schema.push({ name: "entities", selector: { entity: { multiple: true } } });
+    if (t.type === "camera") schema.push({ name: "refresh", selector: { number: { min: 2, max: 60, step: 1, mode: "box", unit_of_measurement: "s" } } });
     if (t.type === "page_link") schema.push({ name: "page", selector: sel(c.pages.map((p) => [p.id, p.title])) });
     const custom = typeof t.title === "string" && t.title !== "page";
     if (t.type === "status") {
       schema.push({ name: "title_mode", selector: sel([["page", "Seitenname"], ["custom", "Eigener Text"], ["none", "Kein Titel"]]) });
       if (custom) schema.push({ name: "title_text", selector: { text: {} } });
     } else schema.push({ name: "label", selector: { text: {} } });
+    if (!["status", "heading"].includes(t.type)) schema.push({ name: "short_name", selector: { text: {} } });
     if (!["status", "heading"].includes(t.type)) schema.push({ name: "icon", selector: { icon: {} } });
     if (!["status", "heading", "page_link"].includes(t.type))
       schema.push({ name: "tint", selector: sel([["", "Standard"], ...TINTS.map(([k, n]) => [k, n])]) });
     const data = {
-      type: t.type, entity: t.entity, entities: t.entities || [], page: t.page, label: t.label, icon: t.icon, tint: t.tint || "",
+      type: t.type, entity: t.entity, entities: (t.entities || []).map(alertId), page: t.page, label: t.label, icon: t.icon, tint: t.tint || "",
+      short_name: t.short_name || "", refresh: t.refresh ?? 5,
       title_mode: t.title === null ? "none" : custom ? "custom" : "page", title_text: custom ? t.title : "",
     };
     this._section(host, "", this._form(schema, data, (v) => {
       if (v.type !== t.type) {
         t.type = v.type;
-        const [mw, mh] = MIN_SIZE[v.type] || [1, 1];
-        const nw = Math.max(this._w(t), mw), nh = Math.max(t.h, mh);
+        const [nw, nh] = fitSize(v.type, this._w(t), t.h, this._grid.cols);
         if (this._free(t.x, t.y, nw, nh, t.id)) { t.w = nw; t.h = nh; }
+        else this._showToast(`${TYPE[v.type].name}: Größe ${nw}×${nh} passt hier nicht – bitte verschieben.`, true);
         if (NO_ENTITY.includes(v.type)) delete t.entity;
         if (v.type === "page_link" && !t.page) t.page = c.pages.find((p) => p !== this._pg)?.id || c.pages[0].id;
         this._changed(true); return;
       }
-      for (const k of ["entity", "page", "label", "icon", "tint"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
-      if (t.type === "alerts") t.entities = v.entities || [];
+      for (const k of ["entity", "page", "label", "icon", "tint", "short_name"]) { if (v[k]) t[k] = v[k]; else delete t[k]; }
+      if (t.type === "camera") t.refresh = Math.min(60, Math.max(2, Math.round(v.refresh || 5)));
+      if (t.type === "alerts") {     // Texte je Eintrag behalten
+        const old = Object.fromEntries((t.entities || []).filter((e) => typeof e === "object").map((e) => [e.entity, e]));
+        t.entities = (v.entities || []).map((id) => old[id] || id);
+        if ((v.entities || []).length !== (data.entities || []).length) { this._changed(true); return; }
+      }
       if (t.type === "status") {
         const before = t.title === null ? "none" : typeof t.title === "string" && t.title !== "page" ? "custom" : "page";
         if (v.title_mode === "none") t.title = null;
@@ -725,11 +765,56 @@ class TswPanelEditor extends HTMLElement {
     if (t.type === "select")
       extra("descriptions", st?.attributes?.options, () => ({ text: {} }),
         "Beschreibung je Option", "Optional – Zeile unter der Option im Auswahl-Detail.");
+    if (this._w(t) === 1 && t.h === 1 && !["status"].includes(t.type))
+      this._section(host, "", document.createTextNode(""), "1×1: Kurzname kurz halten (≈ 7 Zeichen).");
+    if (t.type === "alerts" && (t.entities || []).length) this._alertTexts(host, t, "entities");
+    if (t.type === "status") this._statusSlots(host, t);
     const hint = { light: "Standard: Tippen schaltet, Halten öffnet die Lichtseite.",
       cover: "Standard: Tippen und Halten öffnen die Rolloseite.", climate: "Standard: Tippen und Halten öffnen die Klimaseite.",
       button: "Standard: Tippen löst die Szene bzw. das Skript aus.", switch: "Standard: Tippen schaltet." }[t.type];
     this._actionSection(host, "Beim Tippen", () => t.tap, true, hint, (a) => { if (a) t.tap = a; else delete t.tap; });
     this._actionSection(host, "Beim Halten", () => t.hold, true, "", (a) => { if (a) t.hold = a; else delete t.hold; });
+  }
+
+  // UEBERGABE 8.10 Nr. 6: Text je Hinweis optional (sonst Name + Zustandswort)
+  _alertTexts(host, obj, key) {
+    const list = obj[key] || [];
+    const schema = list.map((e, i) => ({ name: `a${i}`, label: alertId(e), selector: { text: {} } }));
+    const data = Object.fromEntries(list.map((e, i) => [`a${i}`, typeof e === "object" ? e.text || "" : ""]));
+    this._section(host, "Hinweistexte", this._form(schema, data, (v) => {
+      obj[key] = list.map((e, i) => { const id = alertId(e), tx = (v[`a${i}`] || "").slice(0, 64);
+        return tx ? { entity: id, text: tx } : id; });
+      this._changed();
+    }), "Optional – leer: Name + Zustand (z. B. „Fenster Bad offen“).");
+  }
+
+  // UEBERGABE 8.6: Statuskachel – 0 bis 2 Werte (Entity, Icon, Zusatz); angezeigt nur bei voller Breite und 4×2
+  _statusSlots(host, t) {
+    const sl = t.slots || [];
+    const g = (schema) => ({ type: "grid", name: "", schema });
+    const schema = [];
+    sl.forEach((_, i) => schema.push({ name: `slot${i + 1}`, selector: { entity: {} } },
+      g([{ name: `slot${i + 1}_icon`, selector: { icon: {} } }, { name: `slot${i + 1}_suffix`, selector: { text: {} } }])));
+    const data = Object.fromEntries(sl.flatMap((s, i) => [[`slot${i + 1}`, s.entity], [`slot${i + 1}_icon`, s.icon || ""], [`slot${i + 1}_suffix`, s.suffix || ""]]));
+    const shown = (this._w(t) === this._grid.cols && t.h === 1) || (this._w(t) === 4 && t.h === 2);
+    const box = document.createElement("div");
+    if (schema.length) box.appendChild(this._form(schema, data, (v) => {
+      t.slots = sl.map((_, i) => Object.fromEntries(Object.entries({ entity: v[`slot${i + 1}`], icon: v[`slot${i + 1}_icon`],
+        suffix: v[`slot${i + 1}_suffix`] }).filter(([, x]) => x))).filter((s) => s.entity);
+      this._changed();
+    }));
+    const row = document.createElement("div");
+    row.className = "btnrow";
+    row.innerHTML = `<button class="txtbtn" id="sladd" ${sl.length >= 2 ? "disabled" : ""}><ha-icon icon="mdi:plus"></ha-icon>Wert hinzufügen</button>
+      ${sl.length === 2 ? `<button class="txtbtn" id="slswap"><ha-icon icon="mdi:swap-vertical"></ha-icon>Reihenfolge tauschen</button>` : ""}
+      <span class="grow"></span>${sl.map((_, i) => `<button class="txtbtn danger" data-sldel="${i}"><ha-icon icon="mdi:delete-outline"></ha-icon>Wert ${i + 1}</button>`).join("")}`;
+    box.appendChild(row);
+    row.querySelector("#sladd")?.addEventListener("click", () => { t.slots = [...sl, { entity: "" }]; this._renderSide(); });
+    row.querySelector("#slswap")?.addEventListener("click", () => { t.slots = [sl[1], sl[0]]; this._changed(true); });
+    row.querySelectorAll("[data-sldel]").forEach((b) => b.addEventListener("click", () => {
+      t.slots = sl.filter((_, i) => i !== +b.dataset.sldel); if (!t.slots.length) delete t.slots; this._changed(true); }));
+    this._section(host, "Werte (max. 2)", box,
+      shown ? "Erscheinen rechts in der Statuskachel." : "Werden nur bei voller Breite und 4×2 angezeigt.");
   }
 
   _sidePage(host) {

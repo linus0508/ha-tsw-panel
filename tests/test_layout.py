@@ -1,4 +1,4 @@
-"""Tests fuer layout.py ohne Home Assistant.  v0.5.0 2026-12-01 (preset_temps, descriptions, Kalenderfarben)
+"""Tests fuer layout.py ohne Home Assistant.  v0.6.0 2026-12-01 (erlaubte Groessen, short_name, Hinweistexte, camera)
 Aufruf: python3 -m unittest discover -s tests
 """
 import copy
@@ -64,7 +64,47 @@ class T(unittest.TestCase):
         ]
         err = L.validate(c)
         self.assertEqual(len(err), 1)
-        self.assertIn("mindestens 4x1", err[0])
+        self.assertIn("slider 2x1 nicht erlaubt (erlaubt: 4x1)", err[0])
+
+    def test_allowed_sizes(self):    # UEBERGABE v1.3 8.7
+        self.assertEqual(L.allowed_sizes("status", 8), [(1, 1), (2, 1), (4, 1), (2, 2), (4, 2), (8, 1)])
+        self.assertEqual(L.allowed_sizes("lock", 8), [(1, 1), (2, 1)])
+        c = self.base()
+        c["pages"][1]["tiles"].append({"id": "x", "type": "light", "entity": "light.a", "x": 0, "y": 0, "w": 4, "h": 2})
+        self.assertTrue(any("light 4x2 nicht erlaubt" in e for e in L.validate(c)))
+
+    def test_normalize_sizes(self):  # alte Konfig -> naechstkleinere erlaubte + Hinweis
+        c = self.base()
+        c["pages"][1]["tiles"] += [
+            {"id": "a", "type": "weather", "entity": "weather.x", "x": 0, "y": 0, "w": 4, "h": 1},
+            {"id": "b", "type": "light", "entity": "light.x", "x": 0, "y": 1, "w": 3, "h": 3},
+            {"id": "c", "type": "select", "entity": "input_select.x", "x": 4, "y": 0, "w": 1, "h": 1},
+        ]
+        n, hints = L.normalize_sizes(c)
+        t = {x["id"]: (x["w"], x["h"]) for x in n["pages"][1]["tiles"]}
+        self.assertEqual(t["a"], (2, 1))
+        self.assertEqual(t["b"], (2, 2))
+        self.assertEqual(t["c"], (2, 1))      # keine kleinere erlaubt -> kleinste erlaubte
+        self.assertEqual(len(hints), 3)
+        self.assertEqual(c["pages"][1]["tiles"][-1]["w"], 1)   # Original unveraendert
+
+    def test_new_fields_v13(self):
+        c = self.base()
+        c["pages"][1]["tiles"] += [
+            {"id": "a", "type": "sensor", "entity": "sensor.x", "x": 0, "y": 0, "w": 1, "h": 1, "short_name": "Innen"},
+            {"id": "b", "type": "alerts", "x": 1, "y": 0, "w": 2, "h": 1,
+             "entities": ["binary_sensor.f", {"entity": "sensor.w", "text": "Waschmaschine fertig"}]},
+            {"id": "c", "type": "camera", "entity": "camera.einfahrt", "x": 4, "y": 0, "w": 2, "h": 2, "refresh": 5},
+            {"id": "d", "type": "status", "x": 0, "y": 2, "w": 4, "h": 2,
+             "slots": [{"entity": "sensor.a", "suffix": "außen"}, {"entity": "sensor.b"}]},
+        ]
+        self.assertEqual(L.validate(c), [])
+        self.assertIn("sensor.w", L.entities_of(c))
+        c["pages"][1]["tiles"][-2]["refresh"] = 1
+        c["pages"][1]["tiles"][-1]["slots"].append({"entity": "sensor.c"})
+        c["pages"][1]["tiles"][-4]["short_name"] = "x" * 33
+        err = L.validate(c)
+        self.assertEqual(len(err), 3)
 
     def test_actions(self):
         c = self.base()
