@@ -37,6 +37,13 @@
     "select": {
       "page": {
         "name": "Page"
+      },
+      "theme": {
+        "name": "Color scheme",
+        "state": {
+          "dark": "Dark",
+          "light": "Light"
+        }
       }
     },
     "button": {
@@ -53,6 +60,11 @@
       },
       "ip": {
         "name": "IP address"
+      }
+    },
+    "update": {
+      "firmware_update": {
+        "name": "Firmware update"
       }
     }
   }

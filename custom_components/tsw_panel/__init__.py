@@ -1,5 +1,6 @@
 """TSW Panel - Wandpanels (Crestron TSW-750/752 u. a.) mit eigener Firmware.
 
+v0.7.0 2026-12-01 - Farbschema-Auswahl am Geraet, Firmware-Update (OTA, Image >= 1.3).
 v0.4.0 2026-12-01 - Geraete-Entities je Panel (Online, Hintergrundbeleuchtung, Seite, Neu laden/Neustart, Firmware/IP).
 
 v0.3.0 2026-11-30 - Editor neu (HA-Formulare), Rueckmeldung Zustellung, Selbstheilung rev, Geraete-ID ohne veraltete API.
@@ -25,7 +26,7 @@ from .manager import PanelManager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.LIGHT, Platform.SELECT, Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.LIGHT, Platform.SELECT, Platform.SENSOR, Platform.UPDATE]
 
 STATIC_URL = "/tsw_panel_static"
 PANEL_URL = "tsw-panel"

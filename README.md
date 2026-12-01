@@ -27,6 +27,10 @@ gepflegt und live auf das Panel übertragen.
   0–2 Werte (Entity, Icon, Zusatz) · Hinweise: Text je Eintrag optional · Kacheltyp „Kamera“
 - [x] Ab 0.6.1: Felder „Einheit“ (wenn HA keine liefert) und „Nachkommastellen“ je Kachel und Statuswert · Kamera-Größe frei ab 2×2,
   Standard nach Seitenverhältnis · Vorschau zeigt Statuswerte, Kurznamen in 1×1 und das Kamerabild
+- [x] Ab 0.7.0: `select` **Farbschema** (Dunkel/Hell) am Gerät · `update` **Firmware-Update** (OTA, Panel-Image ≥ 1.3):
+  Manifest `tsw750_<version>.json` + `tsw750_<version>_rootfs.ext4.gz` aus dem Image-Build in den Ordner `tsw_panel/`
+  im HA-Konfigordner legen → Gerät → Installieren. Panel prüft SHA256, schreibt den freien Slot (A/B) und fällt
+  automatisch zurück, wenn der neue Stand Home Assistant nicht binnen 5 min erreicht. Download nur über `http`.
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor

@@ -1,6 +1,6 @@
-"""TSW Panel - Konstanten.  v0.6.1 2026-12-01 (Kamera frei ab 2x2; 0.6.0: Design v1.3 erlaubte Groessen, camera)"""
+"""TSW Panel - Konstanten.  v0.7.0 2026-12-01 (Farbschema-Select, OTA; 0.6.1: Kamera frei ab 2x2; 0.6.0: Design v1.3 erlaubte Groessen, camera)"""
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN

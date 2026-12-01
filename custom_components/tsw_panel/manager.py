@@ -122,6 +122,7 @@ class PanelManager:
             if k in info:
                 meta[k] = info[k]
         meta["last_seen"] = now
+        self.state.get(pid, {}).pop("ota", None)        # alter OTA-Status gilt nach Neuanmeldung nicht mehr
         self._device(pid, meta)
         self._save()
         if new:
