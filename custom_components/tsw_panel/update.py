@@ -1,4 +1,4 @@
-"""TSW Panel - update Firmware (OTA).  v0.7.0 2026-12-01
+"""TSW Panel - update Firmware (OTA).  v0.8.1 2026-12-02 (Fortschritt in % als update_percentage)
 
 Firmware-Dateien legt der Nutzer in den HA-Konfigordner  tsw_panel/  (z. B. /config/tsw_panel/):
   tsw750_<version>.json  {"version", "file", "sha256", "raw_sha256", "raw_size", "notes"}  + die .gz-Datei aus "file"
@@ -81,7 +81,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class TswUpdate(TswEntity, UpdateEntity):
     _online_only = False
-    _attr_supported_features = UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES
+    _attr_supported_features = UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES | UpdateEntityFeature.PROGRESS
     _attr_title = "TSW Panel Image"
 
     def __init__(self, mgr, pid):
@@ -118,6 +118,11 @@ class TswUpdate(TswEntity, UpdateEntity):
         if st:
             return True
         return time.monotonic() - self._started < 120 and self.installed_version != self.latest_version
+
+    @property
+    def update_percentage(self) -> int | None:          # HA >= 2025.1: Fortschrittsbalken; Panel meldet "...: 37 %"
+        m = re.search(r"(\d+) %", self.st.get("ota") or "")
+        return int(m.group(1)) if m and self.in_progress else None
 
     @property
     def extra_state_attributes(self) -> dict:

@@ -1,6 +1,6 @@
-"""TSW Panel - Konstanten.  v0.8.0 2026-12-02 (Aktionen toggle/detail fuer Licht-Taste; 0.7.3: Editor-Vorschau Statusleiste wie Panel; 0.7.2: Kamera refresh ab 1 s; 0.7.1: OTA-Status im report erlaubt; 0.7.0: Farbschema-Select, OTA; 0.6.1: Kamera frei ab 2x2; 0.6.0: Design v1.3 erlaubte Groessen, camera)"""
+"""TSW Panel - Konstanten.  v0.8.1 2026-12-02 (Editor-Vorschau wie Panel, OTA-Fortschritt %; 0.8.0: Aktionen toggle/detail fuer Licht-Taste; 0.7.3: Editor-Vorschau Statusleiste wie Panel; 0.7.2: Kamera refresh ab 1 s; 0.7.1: OTA-Status im report erlaubt; 0.7.0: Farbschema-Select, OTA; 0.6.1: Kamera frei ab 2x2; 0.6.0: Design v1.3 erlaubte Groessen, camera)"""
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 
 DOMAIN = "tsw_panel"
 STORAGE_KEY = DOMAIN

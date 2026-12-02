@@ -34,6 +34,7 @@ gepflegt und live auf das Panel übertragen.
 - [x] Ab 0.7.2: Kamera-Kachel „Bild aktualisieren alle“ ab 1 s (Panel-Image ≥ 1.6, ältere Panels nehmen 2 s)
 - [x] Ab 0.7.3: Editor-Vorschau der Statusleiste wie am Panel (ohne Werte rückt die Uhr nach rechts, Wert-Icons nach Gerätetyp)
 - [x] Ab 0.8.0: **Licht-Taste als Lichtschalter** (Editor → Tasten → Licht → „Lichtschalter“): kurz = Gerät umschalten, lang = Lampen-Seite. Neue Aktionen „Gerät umschalten“ / „Geräteseite öffnen“ für alle Tasten und Kacheln (Panel-Image ≥ 1.7)
+- [x] Ab 0.8.1: Editor-Vorschau zeigt jede Kachel wie das Panel (alle Typen und Größen, Wetter-Vorhersage/Termine aus HA) · Firmware-Update mit Fortschrittsbalken (Panel-Image ≥ 1.8)
 - [x] Editor als Seitenleisten-Panel „Wandpanels“: Vorschau, Kacheln anlegen/ziehen/skalieren, Seiten, Soft-Keys, Anzeige, Bildschirmschoner, Layout kopieren
 
 ## Editor

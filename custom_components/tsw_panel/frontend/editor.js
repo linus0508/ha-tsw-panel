@@ -1,4 +1,5 @@
 // TSW Panel – Layout-Editor (HA-Seitenleiste "Wandpanels")  v0.6.0  2026-12-01
+// 0.8.1: Kachel-Vorschau neu nach Panel (alle Typen/Groessen, abgeglichen mit 10_Skripte/editor_vergleich.py), Tippen/Halten vereinheitlicht
 // 0.8.0: Aktionen "Gerät umschalten"/"Geräteseite öffnen"; Tasten → Licht: Feld "Lichtschalter" (kurz = umschalten, lang = Lampen-Seite)
 // 0.7.3: Vorschau Statusleiste wie Panel – ohne Werte Uhr rechts, Wert-Icons nach device_class (nicht immer Thermometer)
 // 0.7.2: Kamera "Bild aktualisieren alle" ab 1 s (Panel-Image >= 1.6)
@@ -73,8 +74,10 @@ const KEY_DEFAULTS = {
   down: { tap: { action: "page_next" }, hold: { action: "none" } },
 };
 const THEME = {
-  dark: { bg: "#0D1014", tile: "#1A1F26", text: "#ECEEF1", sub: "#9AA4B1", on: "#F5B83D", onText: "#1C1405", accent: "#5AA9F0", dis: "#13171C", track: "#2E3640", temp: "#F59E5B" },
-  light: { bg: "#E3E7EC", tile: "#FFFFFF", text: "#15181D", sub: "#56606C", on: "#F2AE1C", onText: "#1C1405", accent: "#1F6FBF", dis: "#EEF0F3", track: "#D5DAE0", temp: "#C2410C" },
+  dark: { bg: "#0D1014", tile: "#1A1F26", text: "#ECEEF1", sub: "#9AA4B1", on: "#F5B83D", onText: "#1C1405", accent: "#5AA9F0", dis: "#13171C", track: "#2E3640", temp: "#F59E5B",
+    tileHi: "#28303A", onTrack: "#C99630", alarm: "#D93D42", rose: "#F472B6", violet: "#A78BFA", hum: "#4FC3E8", sun: "#F5C451", ok: "#4CC38A", teal: "#2DD4BF", scrim: "rgba(13,16,20,0.72)" },
+  light: { bg: "#E3E7EC", tile: "#FFFFFF", text: "#15181D", sub: "#56606C", on: "#F2AE1C", onText: "#1C1405", accent: "#1F6FBF", dis: "#EEF0F3", track: "#D5DAE0", temp: "#C2410C",
+    tileHi: "#E9EDF1", onTrack: "#C98E10", alarm: "#C8323A", rose: "#BE185D", violet: "#6D28D9", hum: "#0E7490", sun: "#B7791F", ok: "#18794E", teal: "#0F766E", scrim: "rgba(255,255,255,0.78)" },
 };
 const LABELS = {
   type: "Kacheltyp", entity: "Entity", entities: "Entities (nur aktive werden gezeigt)", page: "Zielseite",
@@ -370,7 +373,8 @@ class TswPanelEditor extends HTMLElement {
     const onStates = ["on", "open", "playing", "unlocked", "active", "heat", "triggered"];
     const fills = ["light", "switch", "binary_sensor", "media", "lock", "timer", "group"];
     const unavail = st && st.state === "unavailable";
-    const on = st && !unavail && onStates.includes(st.state) && fills.includes(t.type);
+    const on = (st && !unavail && onStates.includes(st.state) && fills.includes(t.type) && (t.type !== "media" || (w === 2 && h === 1)))
+      || (t.type === "alerts" && h === 1 && this._alerts(t).length > 0);
     const alarm = t.type === "alarm" && st && !["disarmed", "unavailable"].includes(st.state);
     const missing = !NO_ENTITY.includes(t.type) && !t.entity;
     const cls = ["tile"];
@@ -378,60 +382,327 @@ class TswPanelEditor extends HTMLElement {
     if (on) cls.push("on"); else if (unavail) cls.push("dis"); else if (alarm) cls.push("alarm");
     if (t.type === "page_link") cls.push("link");
     if (t.type === "heading") cls.push("bare");
-    const icon = t.icon || st?.attributes?.icon || (dom === "binary_sensor" && st?.state === "on" ? "mdi:door-open" : TYPE[t.type]?.icon) || "mdi:help";
-    const tint = TINTS.find(([k]) => k === t.tint);
-    const acc = tint ? tint[this._cfg.theme === "light" ? 3 : 2] : { sensor: st?.attributes?.device_class === "temperature" ? "var(--p-temp,#F59E5B)" : st?.attributes?.device_class === "humidity" ? "#4FC3E8" : "",
-      climate: "#F59E5B", button: "#A78BFA", media: "#2DD4BF", weather: "#F5C451", alarm: "#4CC38A" }[t.type] || "";
+    const icon = t.icon || st?.attributes?.icon || this._defIcon(t.entity || (t.entities || []).map((x) => (typeof x === "string" ? x : x?.entity))[0], st, t.type);
+    const tint = TINTS.find(([kk]) => kk === t.tint);
+    const dcA = st?.attributes?.device_class;
+    const acc = tint ? tint[this._cfg.theme === "light" ? 3 : 2] : ({ sensor: dcA === "temperature" ? "var(--p-temp)" : dcA === "humidity" ? "var(--p-hum)" : "",
+      climate: "var(--p-temp)", media: "var(--p-teal)", weather: "var(--p-sun)", alarm: "var(--p-ok)", calendar: (this._extra("ev", t) || [])[0]?.color || "var(--p-rose)" }[t.type] || "");
     const name = t.type === "page_link" ? (t.label || this._cfg.pages.find((p) => p.id === t.page)?.title || "Seite wählen")
-      : missing ? TYPE[t.type]?.name : (t.label || st?.attributes?.friendly_name || t.entity || "");
-    let val = missing ? "Entity wählen" : t.entity && !st ? "nicht gefunden" : unavail ? (w === 1 && h === 1 ? "n. v." : "Nicht verfügbar") : this._fmt(t, st);
-    const ic = (px, color) => `<ha-icon class="ic" icon="${esc(icon)}" style="--px:${px};${color ? "color:" + color : ""}"></ha-icon>`;
-    const chev = `<ha-icon class="ic chev" icon="mdi:chevron-right" style="--px:20"></ha-icon>`;
+      : missing ? TYPE[t.type]?.name : (t.label || t.name || st?.attributes?.friendly_name || t.entity || "");
+    const val = missing ? "Entity wählen" : t.entity && !st ? "nicht gefunden" : this._fmt(t, st, w, h);
+    const word = this._word(t, st, w, h);
+    const ctx = { icon, acc, name, sn: t.short_name || name, val, word, unavail, on, sub: "var(--sub)",
+      btnBg: alarm ? "var(--p-tile)" : on ? "var(--p-onTrack)" : "var(--p-tileHi)", txt: this._txt(t, st), alerts: this._alerts(t),
+      members: this._members(st), fc: this._extra("fc", t), ev: this._extra("ev", t) };
     let body;
-    if (t.type === "status") {
+    if (t.type === "status" && w >= this._grid.cols && h === 1) {     // volle Breite: Flex wie bisher (Pixeltest-nah)
       const title = t.title === null ? "" : typeof t.title === "string" && t.title !== "page" ? t.title : this._pg.title;
       const n = this._cfg.pages.length;
       const dots = n > 1 ? `<div class="dots">${this._cfg.pages.map((p, i) => `<span class="${i === this._page ? "act" : ""}"></span>`).join("")}</div>` : "";
-      // Werte (0-2) wie am Panel: nur volle Breite und 4x2, mit Einheit
-      const slots = ((w >= this._grid.cols && h === 1) || (w === 4 && h === 2)) ? (t.slots || []).map((sl) => {
+      const slots = (t.slots || []).map((sl) => {
         const sst = this._hass?.states?.[sl.entity];
         const v = sst ? (sst.state === "unavailable" ? "–" : this._fmt({ type: "sensor", unit: sl.unit, decimals: sl.decimals }, sst)) : "–";
-        // Icon + Farbe wie Panel (icons.c icon_default "sensor", ui_kachel.inc xk_status_slot)
         const dc = sst?.attributes?.device_class;
-        const si = sl.icon || sst?.attributes?.icon || ("mdi:" + ({ temperature: "thermometer", humidity: "water-percent", power: "flash-outline",
-          energy: "flash-outline", illuminance: "brightness-5", battery: "battery-outline", co2: "molecule-co2", carbon_dioxide: "molecule-co2" }[dc] || "eye-outline"));
-        const sc = dc === "humidity" ? "#4FC3E8" : "var(--p-temp,#F59E5B)";
-        return `<span class="sv"><ha-icon class="ic" icon="${esc(si)}" style="--px:22;color:${sc}"></ha-icon><b>${esc(v)}</b>${sl.suffix ? `<span class="sub">${esc(sl.suffix)}</span>` : ""}</span>`;
-      }).join("") : "";
-      body = w === 1 ? `<div class="f-value c">12:34</div>` : w < 4
-        ? `<div class="f-value">12:34</div><div class="f-body">Mo, 30. Nov</div>`
-        : `<div class="scol"><div class="f-title">${esc(title)}</div>${dots}</div><div class="srow"><span class="f-value">12:34</span><span class="f-body">Mo, 30. Nov</span></div>${slots ? `<div class="svals">${slots}</div>` : ""}`;   // ohne Werte: Uhr rechts (wie Panel)
-      body = `<div class="status ${w >= 4 ? "wide" : ""}">${body}</div>`;
-    } else if (t.type === "camera") {
-      const pic = st?.attributes?.entity_picture;
-      body = `<div class="cam">${pic && !unavail ? `<img src="${esc(pic)}" alt="">` : `<ha-icon class="ic" icon="mdi:camera-off-outline" style="--px:28"></ha-icon>`}
-        <div class="band"><span class="f-label el">${esc(t.label || st?.attributes?.friendly_name || "Kamera")}</span><span class="dot"></span></div></div>`;
-    } else if (t.type === "heading") {
-      body = `<div class="${h > 1 ? "f-value" : "f-title"} hd">${esc(t.label || "Überschrift")}</div>`;
-    } else if (w === 1 && h === 1) {
-      const named = ["sensor", "climate", "binary_sensor", "cover", "timer", "alarm", "lock"].includes(t.type) || unavail;
-      const sn = t.short_name || name;
-      // UEBERGABE 8.2: mit Wert/Zustand oben Icon 18 + Kurzname 13, unten Wert; ohne Wert Icon 22 + Name unten
-      body = named
-        ? `<div class="k1"><div class="r1">${ic(18, acc)}<span class="f-sm el sub">${esc(sn)}</span></div><div class="${["sensor", "climate", "timer"].includes(t.type) && !unavail ? "f-title" : "f-label"} el">${esc(val)}</div></div>`
-        : `<div class="k1">${t.type === "page_link" ? `<div class="r">${ic(22)}${chev}</div>` : ic(22, acc)}<div class="f-label el">${esc(sn)}</div></div>`;
-    } else if (h === 1) {
-      body = `<div class="k2">${ic(26, acc)}<div class="col"><div class="f-label el">${esc(name)}</div>${t.type === "page_link" ? "" : `<div class="f-body el sub">${esc(val)}</div>`}</div>${t.type === "page_link" ? chev : ""}</div>`;
-    } else {
-      const slider = t.type === "light" && st ? `<div class="sl"><div style="width:${on ? Math.round((st.attributes?.brightness || 255) / 2.55) : 0}%"></div></div>` : "";
-      const btns = t.type === "cover" ? `<div class="btns"><span><ha-icon icon="mdi:arrow-up"></ha-icon></span><span><ha-icon icon="mdi:stop"></ha-icon></span><span><ha-icon icon="mdi:arrow-down"></ha-icon></span></div>`
-        : t.type === "climate" ? `<div class="btns cl"><span><ha-icon icon="mdi:minus"></ha-icon></span><b class="f-value">${esc(this._num(st?.attributes?.temperature))}°</b><span><ha-icon icon="mdi:plus"></ha-icon></span></div>` : "";
-      const big = (t.type === "sensor" || t.type === "weather") ? `<div class="${st && !unavail ? "f-xl" : "f-title"} el">${esc(val)}</div>` : "";
-      body = `<div class="k4"><div class="r">${ic(28, acc)}${t.type === "page_link" ? chev : big ? "" : `<span class="f-title el">${esc(t.type === "climate" ? val : ["light", "switch", "binary_sensor", "lock", "media", "timer", "group", "alarm"].includes(t.type) ? val : "")}</span>`}</div>
-        <div>${big}<div class="${big ? "f-body sub" : "f-title"} el">${esc(name)}</div>${!big && ["cover", "sensor"].includes(t.type) ? "" : ""}${t.type === "cover" ? `<div class="f-body sub">${esc(val)}</div>` : ""}</div>${slider}${btns}</div>`;
-    }
+        const si = sl.icon || sst?.attributes?.icon || this._defIcon(sl.entity, sst, "sensor");
+        return `<span class="sv"><ha-icon class="ic" icon="${esc(si)}" style="--px:22;color:${dc === "humidity" ? "var(--p-hum)" : "var(--p-temp)"}"></ha-icon><b>${esc(v)}</b>${sl.suffix ? `<span class="sub">${esc(sl.suffix)}</span>` : ""}</span>`;
+      }).join("");
+      body = `<div class="status wide"><div class="scol"><div class="f-title">${esc(title)}</div>${dots}</div><div class="srow"><span class="f-value">12:34</span>${t.show_date !== false ? `<span class="f-body">Mo, 30. Nov</span>` : ""}</div>${slots ? `<div class="svals">${slots}</div>` : ""}</div>`;
+    } else body = `<div class="abs">${this._body(t, st, w, h, ctx)}</div>`;
     return `<div class="${cls.join(" ")}" data-id="${esc(t.id)}" style="left:${pct(t.x, cols)}%;top:${pct(t.y, rows)}%;width:${pct(w, cols)}%;height:${pct(h, rows)}%">
       <div class="tin">${body}</div>${t.id === this._sel ? `<div class="rs" data-resize="${esc(t.id)}"></div>` : ""}</div>`;
+  }
+
+  // ---------- Kachel-Inhalt wie am Panel (0.8.1) ----------
+  // Absolut in Panel-Massen (dp, 800x480, Kachel = Zelle - 8), Werte aus den Panel-Screenshots
+  // (10_Skripte/editor_vergleich.py) und ui_katalog*.inc. Farben = Tokens (THEME).
+  _body(t, st, w, h, k) {
+    const { cols, rows } = this._grid;
+    const pw = w * 800 / cols - 8, ph = h * 480 / rows - 8;
+    const P = (n) => `calc(var(--s)*${Math.round(n * 10) / 10}px)`;
+    const LH = (s) => Math.round(s * 1.21);
+    const col = (c) => (c ? `color:${c};` : "");
+    // Text: x/y = linke obere Ecke der Zeile; o.r = rechtsbuendig (x = Abstand rechts); o.w = max. Breite; o.c = zentriert in Breite o.w
+    const T = (x, y, size, wt, color, text, o = {}) => `<div class="ab el" style="${o.r !== undefined ? `right:${P(o.r)};` : `left:${P(x)};`}top:${P(y)};font-size:${P(size)};line-height:${P(LH(size))};font-weight:${wt};${col(color)}${o.w ? `max-width:${P(o.w)};` : ""}${o.c ? `width:${P(o.w)};text-align:center;` : ""}${o.tab ? "font-variant-numeric:tabular-nums;" : ""}">${esc(text)}</div>`;
+    const I = (x, y, size, color, name, o = {}) => `<ha-icon class="ab ic" icon="${esc(name)}" style="${o.r !== undefined ? `right:${P(o.r)};` : `left:${P(x)};`}top:${P(y)};--px:${size};${col(color)}"></ha-icon>`;
+    const R = (x, y, ww, hh, bg, rad, inner = "", o = "") => `<div class="ab" style="left:${P(x)};top:${P(y)};width:${P(ww)};height:${P(hh)};background:${bg};border-radius:${P(rad)};${o}">${inner}</div>`;
+    const btnRow = (n, y, hh, cells) => {
+      const bw = (pw - 24 - (n - 1) * 8) / n;
+      return cells.map((c, i) => R(12 + i * (bw + 8), y, bw, hh, k.btnBg, 8, `<div class="ctr">${c}</div>`)).join("");
+    };
+    const bi = (name, sz = 24) => `<ha-icon icon="${name}" style="--mdc-icon-size:${P(sz)}"></ha-icon>`;
+    const { icon, acc, name, sn, val, word, unavail, on, sub, txt } = k;
+    const big = w >= 2 && h >= 2, row = h === 1 && w >= 2, small = w === 1 && h === 1;
+    const icC = on || unavail ? "" : acc;
+    const nv = "n. v.";
+
+    // ---- Statuskachel (ausser volle Breite) ----
+    if (t.type === "status") {
+      const title = t.title === null ? "" : typeof t.title === "string" && t.title !== "page" ? t.title : this._pg.title;
+      const n = this._cfg.pages.length, dw = n > 1 ? n * 6 + (n - 1) * 6 + 12 : 0;
+      const dots = (x, y) => n > 1 ? `<div class="ab dots" style="left:${P(x)};top:${P(y)}">${this._cfg.pages.map((p, i) => `<span class="${i === this._page ? "act" : ""}"></span>`).join("")}</div>` : "";
+      const showD = t.show_date !== false;
+      if (small) return T(12, 10, 20, 600, "", "12:34", { tab: 1 }) + (showD ? T(12, 36, 13, 400, sub, "Mo 30.11.") : "");
+      if (w === 2 && h === 1) return T(0, (ph - LH(28) - (dw ? 12 : 0)) / 2, 28, 600, "", "12:34", { c: 1, w: pw, tab: 1 }) + dots((pw - dw + 12) / 2, (ph + LH(28) - 12) / 2 + 6);
+      if (h === 1) return T(16, (ph - LH(28)) / 2, 28, 600, "", "12:34", { tab: 1 }) + (showD ? T(16 + 78 + 12, (ph - LH(28)) / 2 + 9, 16, 400, sub, "Mo, 30. Nov") : "") + dots(pw - 16 - dw + 12, (ph - 6) / 2);
+      const slots = w === 4 ? (t.slots || []).slice(0, 2).map((sl, i, a) => {
+        const sst = this._hass?.states?.[sl.entity];
+        const v = sst ? (sst.state === "unavailable" ? "–" : this._fmt({ type: "sensor", unit: sl.unit, decimals: sl.decimals }, sst)) : "–";
+        const dc = sst?.attributes?.device_class;
+        const si = sl.icon || sst?.attributes?.icon || this._defIcon(sl.entity, sst, "sensor");
+        const y = ph - 12 - (a.length - i) * 24 - (a.length - 1 - i) * 6;
+        return `<div class="ab sv" style="right:${P(16)};top:${P(y)}"><ha-icon class="ic" icon="${esc(si)}" style="--px:22;color:${dc === "humidity" ? "var(--p-hum)" : "var(--p-temp)"}"></ha-icon><b>${esc(v)}</b>${sl.suffix ? `<span class="sub">${esc(sl.suffix)}</span>` : ""}</div>`;
+      }).join("") : "";
+      return T(16, 12, 20, 600, "", title) + dots(16, 12 + LH(20) + 6) +
+        (w === 4 && showD ? T(0, 12, 16, 400, sub, "Mo, 30. Nov", { r: 16 }) : "") +
+        T(16, ph - 12 - 48 - (w === 2 && showD ? 6 + LH(16) : 0), 48, 600, "", "12:34", { tab: 1 }) +
+        (w === 2 && showD ? T(16, ph - 12 - LH(16), 16, 400, sub, "Mo, 30. Nov") : "") + slots;
+    }
+    if (t.type === "heading") {
+      const s = w >= 4 ? 28 : 20;
+      return T(4, ph - 10 - LH(s), s, 600, "", t.label || "Überschrift", { w: pw - 8 }) + R(4, ph - 2, pw - 8, 1, "var(--p-track)", 0);
+    }
+    if (t.type === "camera") {
+      const pic = st?.attributes?.entity_picture;
+      return (pic && !unavail ? `<img class="ab cimg" src="${esc(pic)}" alt="">` : I((pw - 28) / 2, (ph - 32 - 28) / 2, 28, "", "mdi:camera-off-outline")) +
+        `<div class="ab band" style="left:0;right:0;bottom:0;height:${P(32)};${unavail ? "" : "background:var(--p-scrim);"}"></div>` +
+        T(10, ph - 32 + (32 - LH(16)) / 2, 16, 600, "", name, { w: pw - 60 }) +
+        (unavail ? T(0, ph - 32 + (32 - LH(13)) / 2, 13, 400, sub, nv, { r: 10 }) : R(pw - 18, ph - 20, 8, 8, "var(--p-ok)", 4));
+    }
+
+    // ---- 1x1 ----
+    if (small) {
+      const named = ["sensor", "climate", "binary_sensor", "cover", "timer", "alarm", "lock"].includes(t.type) || unavail;
+      if (!named) return I(12, 10, 22, icC, icon) + (t.type === "page_link" ? I(0, 11, 20, "var(--p-accent)", "mdi:chevron-right", { r: 12 }) : "") +
+        T(12, ph - 10 - LH(16), 16, 600, "", sn, { w: pw - 24 });
+      const num = ["sensor", "climate", "timer", "cover"].includes(t.type) && !unavail;
+      const s = num ? 20 : 16;
+      return I(12, 10, 18, icC, icon) + T(34, 10 + (18 - LH(13)) / 2, 13, 500, sub, sn, { w: pw - 46 }) +
+        T(12, ph - 10 - LH(s), s, unavail ? 400 : t.type === "binary_sensor" ? 500 : 600, unavail ? sub : "", unavail ? nv : num ? val : word, { w: pw - 24, tab: t.type === "timer" });
+    }
+
+    // ---- Zeile (Hoehe 1, Breite >= 2) ----
+    if (row) {
+      if (t.type === "button") {
+        const s = w >= 4 ? 20 : 20;
+        return I(12, (ph - 28) / 2, 28, icC, icon) + T(52, (ph - LH(s)) / 2, s, 600, "", name, { w: pw - 64 });
+      }
+      if (t.type === "page_link") return I(12, (ph - 24) / 2, 24, "var(--p-accent)", icon) + T(48, (ph - LH(16)) / 2, 16, 600, "", name, { w: pw - 92 }) + I(0, (ph - 20) / 2, 20, "var(--p-accent)", "mdi:chevron-right", { r: 12 });
+      if (t.type === "media" && w >= 4) {
+        const bx = pw - 12 - 3 * 52 - 16;
+        return I(10, (ph - 26) / 2, 26, icC, icon) + T(46, ph / 2 - 20, 16, 600, "", txt.title, { w: bx - 56 }) + T(46, ph / 2 + 1, 16, 400, sub, txt.line, { w: bx - 56 }) +
+          ["mdi:minus", st?.state === "playing" ? "mdi:pause" : "mdi:play", "mdi:plus"].map((n, i) => R(bx + 8 + i * 60, 10, 52, 52, k.btnBg, 8, `<div class="ctr">${bi(n)}</div>`)).join("");
+      }
+      if (t.type === "slider") {
+        const st0 = parseFloat(st?.state), mn = +(st?.attributes?.min ?? 0), mx = +(st?.attributes?.max ?? 100);
+        const f = isNaN(st0) ? 0 : Math.max(0, Math.min(1, (st0 - mn) / (mx - mn || 1)));
+        const bx = 168, bw = pw - bx - 70;
+        return I(10, (ph - 26) / 2, 26, icC || "var(--p-teal)", icon) + T(46, ph / 2 - 20, 16, 600, "", name, { w: bx - 56 }) + T(46, ph / 2 + 1, 16, 400, sub, t.room || "", { w: bx - 56 }) +
+          R(bx, (ph - 14) / 2, bw, 14, "var(--p-track)", 7, R(0, 0, bw * f, 14, "var(--p-teal)", 7)) + T(0, (ph - LH(16)) / 2, 16, 400, "", unavail ? nv : Math.round(isNaN(st0) ? 0 : st0) + " %", { r: 12 });
+      }
+      if (t.type === "select") return I(10, (ph - 26) / 2, 26, icC, icon) + T(46, ph / 2 - 20, 16, 400, sub, name, { w: pw - 90 }) + T(46, ph / 2 + 1, 16, 600, "", unavail ? nv : st?.state || "", { w: pw - 90 }) + I(0, (ph - 20) / 2, 20, sub, "mdi:chevron-down", { r: 12 });
+      if (t.type === "alerts") {
+        const act = k.alerts;
+        if (!act.length) return I(10, (ph - 26) / 2, 26, "var(--p-ok)", "mdi:check-circle-outline") + T(46, (ph - LH(16)) / 2, 16, 600, "", "Alles in Ordnung", { w: pw - 56 });
+        return I(10, (ph - 26) / 2, 26, "", "mdi:bell-outline") + T(46, ph / 2 - 20, 16, 600, "", act.length === 1 ? "1 Hinweis" : `${act.length} Hinweise`, { w: pw - 56 }) + T(46, ph / 2 + 1, 16, 400, sub, act[0], { w: pw - 56 });
+      }
+      const valFirst = ["sensor", "climate", "weather", "timer"].includes(t.type) && !unavail;
+      const isz = ["switch"].includes(t.type) ? 24 : 26;
+      const a = valFirst ? val : t.type === "calendar" ? txt.title : t.type === "media" ? txt.title : name;
+      const b = valFirst ? (t.type === "weather" ? word : name) : t.type === "calendar" ? txt.line : t.type === "media" ? txt.line : unavail ? "Nicht verfügbar" : t.type === "cover" && st?.attributes?.current_position !== undefined ? val + " offen"
+        : t.type === "light" && on ? val
+        : t.type === "group" && k.members.n ? `${k.members.on} von ${k.members.n} an` : t.type === "alarm" ? word.replace("· A", "· a").replace("· Z", "· z").replace("· N", "· n") : word;
+      const s1 = valFirst ? 20 : 16, y0 = (ph - (LH(s1) + 2 + LH(16))) / 2;
+      return I(10, (ph - isz) / 2, isz, icC, icon) + T(46, y0, s1, 600, "", a, { w: pw - 56, tab: t.type === "timer" }) + T(46, y0 + LH(s1) + 2, 16, 400, sub, b, { w: pw - 56 });
+    }
+
+    // ---- gross (ab 2x2) ----
+    const head = (right, rw = 600) => I(12, 12, 28, icC, icon) + (right ? T(0, 12 + (28 - LH(20)) / 2, 20, unavail ? 400 : rw, unavail ? sub : rw === 600 ? "" : sub, unavail ? nv : right, { r: 12 }) : "");
+    const nameB = (y) => T(12, y === undefined ? ph - 12 - LH(20) : y, 20, 600, "", name, { w: pw - 24 });
+    if (unavail) return head(nv) + nameB();
+    switch (t.type) {
+      case "light": {
+        const pct = on ? Math.round((st?.attributes?.brightness ?? 255) / 2.55) : 0;
+        return head(on ? pct + " %" : "Aus", on ? 600 : 400) + nameB(ph / 2 - LH(20) / 2 - 2) +
+          R(12, ph - 12 - 14, pw - 24, 14, on ? "var(--p-onTrack)" : "var(--p-track)", 7, R(0, 0, (pw - 24) * pct / 100, 14, on ? "var(--p-onText)" : "var(--p-accent)", 7));
+      }
+      case "cover":
+        return head(val, 400) + nameB(12 + 28 + 10) + btnRow(3, ph - 12 - 52, 52, [bi("mdi:chevron-up"), bi("mdi:stop", 20), bi("mdi:chevron-down")]);
+      case "climate": {
+        const a = st?.attributes || {};
+        const act = a.hvac_action === "heating" ? ["mdi:fire", "Heizt", "var(--p-temp)"] : a.hvac_action === "cooling" ? ["mdi:snowflake", "Kühlt", "var(--p-hum)"] : null;
+        const vy = 12 + LH(16) + 14;
+        return T(12, 12, 16, 600, sub, name, { w: pw - 100 }) + (act ? `<div class="ab sv" style="right:${P(12)};top:${P(12)};color:${act[2]};gap:${P(4)}"><ha-icon icon="${act[0]}" style="--mdc-icon-size:${P(16)}"></ha-icon><span style="font-size:${P(16)}">${act[1]}</span></div>` : "") +
+          I(12, vy + 4, 24, "var(--p-temp)", "mdi:thermometer") + T(42, vy - 2, 28, 600, "", this._num(a.current_temperature) + "°") +
+          T(42 + 78, vy - 4, 16, 400, sub, "Soll") + T(42 + 78, vy + 14, 16, 400, sub, this._num(a.temperature) + "°") +
+          btnRow(2, ph - 12 - 52, 52, [bi("mdi:minus"), bi("mdi:plus")]);
+      }
+      case "sensor":
+        return I(12, 12, 28, icC, icon) + T(12, ph - 12 - LH(20) - 6 - 48, 48, 600, "", val, { w: pw - 24 }) + T(12, ph - 12 - LH(20), 20, 500, "", name, { w: pw - 24 });
+      case "weather": {
+        const fc = k.fc || [];
+        const hi = fc[0] ? `↑ ${this._num(fc[0].temperature, 0)}° ↓ ${this._num(fc[0].templow, 0)}°${fc[0].precipitation_probability !== undefined ? ` · ${fc[0].precipitation_probability} %` : ""}` : "";
+        if (w >= 4) {
+          const n = 4, bw = 55, x0 = pw - 12 - n * bw - (n - 1) * 6;
+          const days = fc.slice(1, 1 + n).map((d, i) => R(x0 + i * (bw + 6), 10, bw, ph - 20, "var(--p-tileHi)", 8,
+            T(0, 8, 16, 400, sub, new Date(d.datetime).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", ""), { c: 1, w: bw }) +
+            `<ha-icon class="ab" icon="${this._wxIcon(d.condition)}" style="left:${P((bw - 24) / 2)};top:${P(34)};--mdc-icon-size:${P(24)};color:var(--p-sun)"></ha-icon>` +
+            T(0, 66, 16, 600, "", this._num(d.temperature, 0) + "°", { c: 1, w: bw }) + T(0, 92, 13, 400, sub, this._num(d.templow, 0) + "°", { c: 1, w: bw }))).join("");
+          return I(12, 12, 28, "var(--p-sun)", this._wxIcon(st?.state)) + T(12, 50, 48, 600, "", val) + T(12, ph - 12 - LH(16), 16, 400, sub, word) + days;
+        }
+        return I(12, 12, 28, "var(--p-sun)", this._wxIcon(st?.state)) + (t.room ? T(0, 12 + (28 - LH(16)) / 2, 16, 400, sub, t.room, { r: 12 }) : "") +
+          T(12, 44, 48, 600, "", val) + T(12, 100, 16, 400, "", word) + (hi ? T(12, 100 + LH(16) + 2, 16, 400, sub, hi) : "");
+      }
+      case "calendar": {
+        const ev = k.ev || [];
+        const list = (x, y, wmax, items) => items.slice(0, 3).map((e, i) => `<div class="ab sv" style="left:${P(x)};top:${P(y + i * 28)};max-width:${P(wmax)};gap:${P(8)}"><span class="cdot" style="background:${e.color}"></span><b>${esc(e.time)}</b><span class="el">${esc(e.title)}</span></div>`).join("");
+        if (w >= 4) {
+          const half = pw / 2;
+          return T(16, 12, 16, 400, sub, "Heute") + list(16, 40, half - 28, ev.filter((e) => e.day === 0)) + R(half, 12, 1, ph - 24, "var(--p-track)", 0) +
+            T(half + 16, 12, 16, 400, sub, "Morgen") + list(half + 16, 40, half - 28, ev.filter((e) => e.day === 1));
+        }
+        return T(12, 12, 16, 400, sub, "Heute") + list(12, 40, pw - 24, ev.filter((e) => e.day === 0));
+      }
+      case "alarm": {
+        const armed = st && st.state !== "disarmed";
+        return head(word, 400) + nameB(12 + 28 + 12) + (armed
+          ? btnRow(1, ph - 12 - 52, 52, [`<b style="font-size:${P(16)};color:var(--p-alarm)">Unscharf</b>`])
+          : btnRow(2, ph - 12 - 52, 52, [`<b style="font-size:${P(13)}">Abwesend</b>`, `<b style="font-size:${P(13)}">Zuhause</b>`]));
+      }
+      case "media": {
+        const a = st?.attributes || {};
+        const f = a.media_duration ? Math.min(1, (a.media_position || 0) / a.media_duration) : 0;
+        return T(12, 12, 16, 400, sub, txt.line, { w: pw - 24 }) + T(12, 12 + LH(16) + 2, 20, 600, "", txt.title, { w: pw - 24 }) +
+          R(12, 12 + LH(16) + 2 + LH(20) + 12, pw - 24, 4, "var(--p-track)", 2, R(0, 0, (pw - 24) * f, 4, "var(--p-teal)", 2)) +
+          btnRow(3, ph - 12 - 52, 52, [bi("mdi:skip-previous", 20), bi(st?.state === "playing" ? "mdi:pause" : "mdi:play", 20), bi("mdi:skip-next", 20)]);
+      }
+      case "alerts": {
+        const act = k.alerts;
+        if (!act.length) return I(12, 12, 28, "var(--p-ok)", "mdi:check-circle-outline") + nameB(undefined).replace(esc(name), "Alles in Ordnung");
+        return I(12, 12, 20, "var(--p-sun)", "mdi:bell-outline") + T(40, 12, 16, 400, sub, act.length === 1 ? "1 Hinweis" : `${act.length} Hinweise`) +
+          act.slice(0, 3).map((a, i) => R(12, 44 + i * 30 + 6, 8, 8, "var(--p-sun)", 4) + T(28, 44 + i * 30, 16, 400, "", a, { w: pw - 40 })).join("");
+      }
+      case "group": {
+        const m = k.members;
+        return head(m.n ? `${m.on} / ${m.n}` : word) + nameB(ph / 2 - LH(20) / 2) +
+          (m.n ? Array.from({ length: m.n }, (_, i) => R(12 + i * ((pw - 24 - (m.n - 1) * 6) / m.n + 6), ph - 12 - 10, (pw - 24 - (m.n - 1) * 6) / m.n, 10, i < m.on ? "var(--p-onText)" : "var(--p-onTrack)", 5)).join("") : "");
+      }
+      case "page_link":
+        return I(12, 12, 28, "var(--p-accent)", icon) + I(0, 14, 20, "var(--p-accent)", "mdi:chevron-right", { r: 12 }) + nameB();
+      case "button":
+        return I(12, 12, 28, icC, icon) + nameB();
+      default:                 // switch, binary_sensor, lock, timer, select, slider (gross)
+        return head(t.type === "timer" ? val : word, on ? 600 : 400) + nameB();
+    }
+  }
+
+  _wxIcon(c) {
+    return "mdi:" + ({ sunny: "weather-sunny", "clear-night": "weather-night", cloudy: "weather-cloudy", partlycloudy: "weather-partly-cloudy",
+      rainy: "weather-rainy", pouring: "weather-pouring", snowy: "weather-snowy", "snowy-rainy": "weather-snowy-rainy", fog: "weather-fog",
+      hail: "weather-hail", lightning: "weather-lightning", "lightning-rainy": "weather-lightning-rainy", windy: "weather-windy",
+      "windy-variant": "weather-windy-variant", exceptional: "alert-circle-outline" }[c] || "weather-partly-cloudy");
+  }
+
+  // Standard-Icon wie Panel (icons.c icon_default + Umriss-Variante, wo MDI eine hat)
+  _defIcon(eid, st, type) {
+    const dom = String(eid || "").split(".")[0], dc = st?.attributes?.device_class || "", s = st?.state || "";
+    const on = ["on", "open", "opening", "playing", "unlocked", "active", "home"].includes(s);
+    const m = type === "page_link" ? "arrow-right-circle-outline"
+      : dom === "light" ? "lightbulb-outline" : dom === "switch" ? (on ? "power-plug-outline" : "power-plug-off-outline")
+      : dom === "input_boolean" ? (on ? "toggle-switch-outline" : "toggle-switch-off-outline") : dom === "fan" ? (on ? "fan" : "fan-off")
+      : dom === "cover" ? (s === "closed" ? "window-shutter" : "window-shutter-open") : dom === "climate" ? "thermometer"
+      : dom === "scene" ? "palette-outline" : dom === "script" ? "script-text-play-outline" : ["button", "input_button"].includes(dom) ? "gesture-tap-button"
+      : dom === "lock" ? (s === "locked" ? "lock-outline" : "lock-open-variant-outline") : dom === "alarm_control_panel" ? (s === "disarmed" ? "shield-off-outline" : "shield-home-outline")
+      : dom === "media_player" ? "speaker" : dom === "weather" ? this._wxIcon(s).slice(4) : dom === "calendar" ? "calendar-outline" : dom === "timer" ? "timer-outline"
+      : dom === "camera" ? "cctv" : ["input_select", "select"].includes(dom) ? "format-list-bulleted" : ["input_number", "number"].includes(dom) ? "tune-variant"
+      : dom === "group" ? "lightbulb-group-outline"
+      : dom === "binary_sensor" ? (["door", "garage_door"].includes(dc) ? (on ? "door-open" : "door-closed") : ["window", "opening"].includes(dc) ? (on ? "window-open-variant" : "window-closed-variant")
+        : ["motion", "occupancy", "presence"].includes(dc) ? (on ? "motion-sensor" : "motion-sensor-off") : dc === "moisture" ? (on ? "water-alert-outline" : "water-check-outline")
+        : ["smoke", "gas", "safety", "problem"].includes(dc) ? (on ? "alert-outline" : "check-circle-outline") : (on ? "checkbox-marked-circle-outline" : "checkbox-blank-circle-outline"))
+      : dom === "sensor" ? ({ temperature: "thermometer", humidity: "water-percent", power: "flash-outline", energy: "flash-outline", illuminance: "brightness-5",
+        battery: "battery-outline", co2: "molecule-co2", carbon_dioxide: "molecule-co2" }[dc] || "eye-outline")
+      : type === "alerts" ? "bell-alert-outline" : "help-circle-outline";
+    return "mdi:" + m;
+  }
+
+  // Zustandswort wie Panel (deutsch, je nach Groesse)
+  _word(t, st, w, h) {
+    if (!st) return "";
+    const s = st.state, a = st.attributes || {}, dc = a.device_class, small = w === 1 && h === 1;
+    if (s === "unavailable") return "Nicht verfügbar";
+    if (t.type === "binary_sensor") return ["door", "garage_door"].includes(dc) ? (s === "on" ? "Offen" : "Geschlossen")
+      : ["window", "opening"].includes(dc) ? (s === "on" ? "Offen" : "Zu") : (s === "on" ? "An" : "Aus");
+    if (t.type === "lock") return small ? (s === "locked" ? "Zu" : "Offen") : ({ locked: "Verriegelt", unlocked: "Entriegelt", jammed: "Blockiert" }[s] || s);
+    if (t.type === "alarm") return small ? (s === "disarmed" ? "Aus" : "Scharf")
+      : ({ disarmed: "Unscharf", armed_away: "Scharf · Abwesend", armed_home: "Scharf · Zuhause", armed_night: "Scharf · Nacht", triggered: "Alarm!", arming: "Wird scharf" }[s] || s);
+    if (t.type === "weather") return ({ sunny: "Sonnig", "clear-night": "Klar", cloudy: "Bewölkt", partlycloudy: "Teils bewölkt", rainy: "Regen", pouring: "Schauer",
+      snowy: "Schnee", "snowy-rainy": "Schneeregen", fog: "Nebel", hail: "Hagel", lightning: "Gewitter", "lightning-rainy": "Gewitter", windy: "Windig", "windy-variant": "Windig" }[s] || s);
+    if (t.type === "timer") return { active: "Läuft", paused: "Pause", idle: "Bereit" }[s] || s;
+    if (t.type === "cover") return { open: "Offen", closed: "Geschlossen", opening: "Öffnet", closing: "Schließt" }[s] || s;
+    if (t.type === "media") return { playing: "Spielt", paused: "Pause", idle: "Bereit", off: "Aus", on: "An" }[s] || s;
+    return { on: "An", off: "Aus", open: "Offen", closed: "Zu", home: "Zuhause", not_home: "Abwesend" }[s] || s;
+  }
+
+  _txt(t, st) {
+    const a = st?.attributes || {};
+    if (t.type === "media") return { title: a.media_title || a.friendly_name || t.entity || "", line: [a.media_channel || a.source || a.app_name, t.room].filter(Boolean).join(" · ") };
+    if (t.type === "calendar") {
+      const ev = this._extra("ev", t) || [];
+      return ev.length ? { title: `${ev[0].time} ${ev[0].title}`, line: "nächster Termin" } : { title: "Keine Termine", line: "" };
+    }
+    return { title: "", line: "" };
+  }
+
+  // aktive Hinweise wie Panel (alert_text): eigener Text, sonst Name + Zustandswort
+  _alerts(t) {
+    if (t.type !== "alerts") return [];
+    return (t.entities || []).map((x) => (typeof x === "string" ? { entity: x } : x || {})).filter((x) => {
+      const s = this._hass?.states?.[x.entity]?.state;
+      return ["on", "open", "unlocked", "problem", "detected"].includes(s);
+    }).map((x) => {
+      const st = this._hass?.states?.[x.entity], dc = st?.attributes?.device_class;
+      return x.text || `${st?.attributes?.friendly_name || x.entity} ${["window", "door", "opening", "garage_door"].includes(dc) ? "offen" : "an"}`;
+    });
+  }
+
+  _members(st) {
+    const ids = st?.attributes?.entity_id;
+    if (!Array.isArray(ids)) return { n: 0, on: 0 };
+    const av = ids.map((e) => this._hass?.states?.[e]).filter((x) => x && x.state !== "unavailable");
+    return { n: av.length, on: av.filter((x) => x.state === "on").length };
+  }
+
+  // Vorhersagen / Termine fuer die Vorschau (wie Panel aus HA), einmal je Entity geladen
+  _extra(kind, t) {
+    this._xc = this._xc || {};
+    if (kind === "fc" && t.type === "weather" && t.entity) {
+      const key = "fc:" + t.entity;
+      if (!(key in this._xc)) {
+        this._xc[key] = [];
+        try {
+          this._hass?.connection?.subscribeMessage((m) => { this._xc[key] = m.forecast || []; this._renderPreview(); },
+            { type: "weather/subscribe_forecast", forecast_type: "daily", entity_id: t.entity }).then((u) => { this._xu = (this._xu || []).concat(u); }).catch(() => {});
+        } catch (e) { /* alt */ }
+      }
+      return this._xc[key];
+    }
+    if (kind === "ev" && t.type === "calendar") {
+      const ids = (t.entities || [t.entity]).filter(Boolean), key = "ev:" + ids.join(",");
+      if (!(key in this._xc)) {
+        this._xc[key] = [];
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+        const d2 = new Date(d0.getTime() + 2 * 864e5), colors = ["var(--p-violet,#A78BFA)", "var(--p-teal)", "var(--p-sun)", "#F472B6"];
+        Promise.all(ids.map((e, ci) => (this._hass?.callApi ? this._hass.callApi("GET", `calendars/${e}?start=${d0.toISOString()}&end=${d2.toISOString()}`) : Promise.resolve([]))
+          .then((r) => (r || []).map((x) => ({ ...x, color: colors[ci % 4] }))).catch(() => []))).then((all) => {
+          const ev = all.flat().map((x) => {
+            const s = new Date(x.start?.dateTime || x.start?.date || x.start), allday = !x.start?.dateTime;
+            return { day: Math.floor((s - d0) / 864e5), time: allday ? "ganztägig" : s.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }), title: x.summary || "", color: x.color, s: +s + (allday ? 864e5 : 0) };
+          }).filter((x) => x.day >= 0 && x.day < 2).sort((a, b) => a.s - b.s);
+          this._xc[key] = ev; if (ev.length) this._renderPreview();
+        });
+      }
+      return this._xc[key];
+    }
+    return null;
   }
 
   _num(v, d = 1) {
@@ -442,6 +713,12 @@ class TswPanelEditor extends HTMLElement {
   // Zustand wie auf dem Panel: deutsch, "21,5°", "48 %"
   _fmt(t, st) {
     if (!st) return "";
+    if (st.state === "unavailable") return "n. v.";
+    if (t.type === "timer") {
+      const r = (st.state === "idle" ? st.attributes?.duration : st.attributes?.remaining) || "";
+      const p = String(r).split(":").map(Number);
+      return p.length === 3 ? (p[0] ? `${p[0]}:` : "") + String(p[1]).padStart(2, "0") + ":" + String(p[2]).padStart(2, "0") : this._word(t, st, 2, 1);
+    }
     if (t.unit && !isNaN(parseFloat(st.state)) && isFinite(st.state))      // Einheit aus der Konfig
       st = { ...st, attributes: { ...(st.attributes || {}), unit_of_measurement: t.unit } };
     const a = st.attributes || {}, s = st.state;
@@ -811,9 +1088,12 @@ class TswPanelEditor extends HTMLElement {
       this._section(host, "", document.createTextNode(""), "1×1: Kurzname kurz halten (≈ 7 Zeichen).");
     if (t.type === "alerts" && (t.entities || []).length) this._alertTexts(host, t, "entities");
     if (t.type === "status") this._statusSlots(host, t);
-    const hint = { light: "Standard: Tippen schaltet, Halten öffnet die Lichtseite.",
-      cover: "Standard: Tippen und Halten öffnen die Rolloseite.", climate: "Standard: Tippen und Halten öffnen die Klimaseite.",
-      button: "Standard: Tippen löst die Szene bzw. das Skript aus.", switch: "Standard: Tippen schaltet." }[t.type];
+    // Regel (Nutzer 2026-12-02): Tippen = direkte Aktion, wo es eine gibt; sonst oeffnet Tippen die Detailseite. Halten = Detailseite.
+    const det = { light: "Lichtseite", cover: "Rolloseite", climate: "Klimaseite", weather: "Wetterseite", calendar: "Kalenderseite", alarm: "PIN-Seite",
+      media: "Medienseite", lock: "Schlossseite", select: "Auswahlseite", group: "Gruppenseite", camera: "Kameraseite" }[t.type];
+    const direct = { light: "schaltet", switch: "schaltet", button: "löst die Szene bzw. das Skript aus", group: "schaltet alle",
+      media: "Play/Pause", timer: "Start/Pause (Halten: abbrechen)" }[t.type];
+    const hint = direct ? `Standard: Tippen ${direct}${det ? `, Halten öffnet die ${det}` : ""}.` : det ? `Standard: Tippen und Halten öffnen die ${det}.` : "";
     this._actionSection(host, "Beim Tippen", () => t.tap, true, hint, (a) => { if (a) t.tap = a; else delete t.tap; });
     this._actionSection(host, "Beim Halten", () => t.hold, true, "", (a) => { if (a) t.hold = a; else delete t.hold; });
   }
@@ -1063,6 +1343,15 @@ ha-icon { --mdc-icon-size:20px; display:inline-flex; }
 .dots { display:flex; gap:calc(var(--s)*6px); }
 .dots span { width:calc(var(--s)*6px); height:calc(var(--s)*6px); border-radius:999px; background:var(--p-track,#2E3640); }
 .dots span.act { width:calc(var(--s)*18px); background:var(--p-accent); }
+.abs { position:absolute; inset:0; }
+.ab { position:absolute; white-space:nowrap; }
+.el { overflow:hidden; text-overflow:ellipsis; }
+.ab.ic { --mdc-icon-size:calc(var(--s)*var(--px)*1px); width:calc(var(--s)*var(--px)*1px); height:calc(var(--s)*var(--px)*1px); display:flex; }
+.ctr { display:flex; align-items:center; justify-content:center; gap:calc(var(--s)*6px); width:100%; height:100%; }
+.cimg { left:0; top:0; width:100%; height:100%; object-fit:contain; }
+.cdot { display:inline-block; flex:none; width:calc(var(--s)*8px); height:calc(var(--s)*8px); border-radius:50%; }
+.ab.sv { font-size:calc(var(--s)*16px); }
+.ab.sv b { font-weight:600; }
 .svals { display:flex; gap:calc(var(--s)*18px); align-items:center; }
 .sv { display:flex; align-items:center; gap:calc(var(--s)*6px); font-size:calc(var(--s)*20px); font-weight:500; }
 .sv .sub { font-size:calc(var(--s)*16px); font-weight:400; }
